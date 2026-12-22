@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowUpDown, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
-import { RoutineOrder } from "./routine-order";
+import { OrderList, OrderToggle } from "@/shared/ui/order-list";
 import { CADENCE_LABELS, cadenceFor, presentRoutines, type RoutineView } from "./routines-presenter";
 
 export function RoutinesSection() {
-  const { ui } = useApp();
+  const { app, ui } = useApp();
   const { state, routineDay } = useAppView();
   const view = presentRoutines(state, routineDay);
   const [arranging, setArranging] = useState(false);
@@ -16,23 +16,21 @@ export function RoutinesSection() {
     <section aria-label="Today's Routines" className="space-y-2">
       <div className="flex items-center gap-1">
         <h2 className="flex-1 font-semibold">Today&apos;s Routines</h2>
-        {view.all.length > 1 && (
-          <button
-            type="button"
-            className={arranging ? "btn-done py-1 text-xs" : "btn-icon"}
-            aria-pressed={arranging}
-            aria-label="Change the order of routines"
-            title="Change order"
-            onClick={() => setArranging(!arranging)}
-          >
-            {arranging ? "Done" : <ArrowUpDown size={16} />}
-          </button>
-        )}
+        {view.all.length > 1 && <OrderToggle on={arranging} label="Change the order of routines" onToggle={() => setArranging(!arranging)} />}
         <button type="button" className="btn-icon" aria-label="New routine" title="New routine" onClick={() => ui.editRoutine({ id: null })}>
           <Plus size={16} />
         </button>
       </div>
-      {arranging ? <RoutineOrder routines={view.all} /> : <RoutineCards view={view} />}
+      {arranging ? (
+        <OrderList
+          kind="routine"
+          label="Routine order"
+          items={view.all.map(({ id, title, due }) => ({ id, title, note: due ? undefined : "not today" }))}
+          onSwap={(routineId, withId) => void app.dispatch({ type: "routine.swap", routineId, withId })}
+        />
+      ) : (
+        <RoutineCards view={view} />
+      )}
     </section>
   );
 }

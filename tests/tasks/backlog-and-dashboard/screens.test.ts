@@ -64,6 +64,42 @@ describe("dashboard", () => {
     expect(titles(app)).toEqual(["Update CV", "Gym bag"]);
   });
 
+  const board = () => {
+    const app = world();
+    for (const title of ["Gym bag", "Call the bank", "Update CV"]) app.given(title, { picked: true });
+    const swap = (title: string, other: string) => app.act({ type: "task.swap", taskId: app.task(title).id, withId: app.task(other).id });
+    return { app, swap };
+  };
+
+  it("shows the boxes in the order they were moved into, and undo puts them back", () => {
+    const { app, swap } = board();
+
+    swap("Update CV", "Gym bag");
+    expect(titles(app)).toEqual(["Update CV", "Call the bank", "Gym bag"]);
+
+    app.act({ type: "undo" });
+    expect(titles(app)).toEqual(["Gym bag", "Call the bank", "Update CV"]);
+  });
+
+  it("shows a newly picked task last", () => {
+    const { app, swap } = board();
+    swap("Update CV", "Gym bag");
+
+    app.given("Water flosser", { picked: true });
+
+    expect(titles(app).at(-1)).toBe("Water flosser");
+  });
+
+  it("lets a starred box be moved below the top", () => {
+    const { app, swap } = board();
+    app.act({ type: "task.star", taskId: app.task("Update CV").id, starred: true });
+    expect(titles(app)[0]).toBe("Update CV");
+
+    swap("Gym bag", "Update CV");
+
+    expect(titles(app)[0]).toBe("Gym bag");
+  });
+
   it("moves a finished task to finished today", () => {
     const app = world();
     app.given("Call the bank", { picked: true });

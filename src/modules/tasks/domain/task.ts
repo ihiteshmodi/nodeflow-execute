@@ -29,6 +29,7 @@ export interface Task {
   doneOn: string | null;
   clearedOn?: string; // the day a repeating task was last finished
   starred: boolean;
+  rank?: number; // its place among the boxes in progress
   waiting: { note: string; since: string } | null; // only for a loose step saved by an earlier version
   createdOn: string;
   lastTouchedOn: string;

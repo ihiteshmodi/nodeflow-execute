@@ -8,6 +8,7 @@ import { GroupSwitch } from "@/modules/tasks/group-switch";
 import { StepMap } from "@/modules/tasks/task-map/step-map";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
+import { OrderList, OrderToggle } from "@/shared/ui/order-list";
 import { pickable, presentDashboard, type TaskBoxView } from "./dashboard-presenter";
 
 export function DashboardView() {
@@ -15,27 +16,40 @@ export function DashboardView() {
   const { filter } = useStore(ui.store);
   const { state, today, now } = useAppView();
   const view = presentDashboard(state, today, now, filter);
+  const [arranging, setArranging] = useState(false);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
       <section aria-label="Tasks in progress" className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-lg font-semibold">In progress</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="flex-1 text-lg font-semibold">In progress</h1>
           {filter !== "all" && (
             <button type="button" className="btn-ghost" onClick={() => ui.setFilter("all")}>
               Showing {filter} only · Show all
             </button>
           )}
+          {view.order.length > 1 && <OrderToggle on={arranging} label="Change the order of tasks in progress" onToggle={() => setArranging(!arranging)} />}
         </div>
-        {view.boxes.length === 0 && (
-          <p className="text-sm text-muted">
-            {filter === "all" ? "Nothing picked up yet. Pick a task from the backlog." : `Nothing is ${filter}.`}
-          </p>
+        {arranging ? (
+          <OrderList
+            kind="box"
+            label="Task order"
+            items={view.order}
+            onSwap={(taskId, withId) => void app.dispatch({ type: "task.swap", taskId, withId })}
+          />
+        ) : (
+          <>
+            {view.boxes.length === 0 && (
+              <p className="text-sm text-muted">
+                {filter === "all" ? "Nothing picked up yet. Pick a task from the backlog." : `Nothing is ${filter}.`}
+              </p>
+            )}
+            {view.boxes.map((box) => (
+              <TaskBox key={box.id} box={box} />
+            ))}
+            <PickUp />
+          </>
         )}
-        {view.boxes.map((box) => (
-          <TaskBox key={box.id} box={box} />
-        ))}
-        <PickUp />
       </section>
 
       <aside className="space-y-6">

@@ -71,6 +71,8 @@ export function describe(before: AppState, after: AppState, action: Action): str
       return `Picked up "${task?.title}"`;
     case "task.star":
       return `${action.starred ? "Starred" : "Unstarred"} "${task?.title}"`;
+    case "task.swap":
+      return `Swapped the boxes "${task?.title}" and "${before.tasks.find((t) => t.id === action.withId)?.title}"`;
     case "step.add":
       return `Added "${action.title.trim()}" to "${task?.title}"`;
     case "step.update":

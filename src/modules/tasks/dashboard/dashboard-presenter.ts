@@ -1,6 +1,7 @@
 import { daysUntouched, finishedToday, isDue, STALE_AFTER_DAYS } from "@/modules/tasks/domain/schedule";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { groupOf, type GroupFilter } from "@/modules/tasks/domain/groups";
+import { boardOrder } from "@/modules/tasks/domain/board";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
 import { taskStatus, type Step, type StepState, type Task } from "@/modules/tasks/domain/task";
 import { placesOf } from "@/modules/tasks/task-map/step-places";
@@ -73,14 +74,13 @@ export type TaskBoxView = ReturnType<typeof box>;
 const brief = ({ id, title, category }: Task) => ({ id, title, category });
 
 export function presentDashboard(state: AppState, today: string, now: number, filter: DashboardFilter = "all") {
-  const picked = state.tasks
-    .filter((t) => ["doing", "waiting"].includes(taskStatus(t)))
-    .sort((a, b) => Number(b.starred) - Number(a.starred) || a.pickedOn!.localeCompare(b.pickedOn!));
+  const picked = boardOrder(state.tasks);
   const all = picked.map((t) => box(t, state.extraCategories, today, now));
   const waiting = all.filter((b) => b.waiting);
   const untouched = all.filter((b) => b.untouched !== null);
 
   return {
+    order: picked.map(({ id, title }) => ({ id, title })),
     boxes: filter === "waiting" ? waiting : filter === "untouched" ? untouched : all,
     counts: { waiting: waiting.length, untouched: untouched.length },
     finished: state.tasks.filter((t) => finishedToday(t, today)).map((t) => ({ ...brief(t), repeats: t.repeat !== null })),

@@ -3,6 +3,7 @@ import { addDays } from "@/shared/calendar/calendar-day";
 import { ActionError } from "@/shared/errors/action-error";
 import { parseTitle, schedule } from "./schedule";
 import { categoryGroup, type Group } from "./groups";
+import { arrange, boardOrder, onBoard } from "./board";
 import { asLoose, blankStep, isLoose, withOwnStep } from "./loose-step";
 import * as graph from "./step-graph";
 import type { Step, Task } from "./task";
@@ -31,6 +32,7 @@ export type TaskAction =
   | ({ type: "task.finish" } & OnTask)
   | ({ type: "task.reopen" } & OnTask)
   | ({ type: "task.star"; starred: boolean } & OnTask)
+  | ({ type: "task.swap"; withId: string } & OnTask)
   | { type: "task.make"; title: string; sourceIds: string[] }
   | { type: "tasks.import"; tasks: ImportedTask[] }
   | { type: "tasks.renameCategory"; from: string; to: string }
@@ -209,6 +211,29 @@ function setGroup(tasks: Task[], ids: string[], group: Group | null, extraCatego
   });
 }
 
+// Trades the places of two boxes in progress.
+function swapBoxes(tasks: Task[], taskId: string, withId: string): Task[] {
+  for (const id of [taskId, withId]) {
+    const task = find(tasks, id);
+    if (!onBoard(task)) throw new ActionError(`Pick up "${task.title}" first`);
+  }
+  const order = boardOrder(tasks).map((t) => t.id);
+  return arrange(
+    tasks,
+    order.map((id) => (id === taskId ? withId : id === withId ? taskId : id)),
+  );
+}
+
+// A box just picked up joins at the end; a box just starred jumps to the top.
+function placed(before: Task[], after: Task[], action: TaskAction): Task[] {
+  if (action.type !== "task.pickUp" && !(action.type === "task.star" && action.starred)) return after;
+  const others = boardOrder(before)
+    .map((t) => t.id)
+    .filter((id) => id !== action.taskId);
+  if (action.type === "task.star") return arrange(after, [action.taskId, ...others]);
+  return boardOrder(before).some((t) => t.id === action.taskId) ? after : arrange(after, [...others, action.taskId]);
+}
+
 function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task[], ctx: TaskContext): Task {
   const { today, now } = ctx;
   const touched = (changes: Partial<Task>): Task => ({ ...task, ...changes, lastTouchedOn: today });
@@ -312,11 +337,13 @@ export function applyTaskAction(tasks: Task[], action: TaskAction, ctx: TaskCont
       return renameCategory(tasks, action.from, action.to, ctx.today);
     case "tasks.setGroup":
       return setGroup(tasks, action.taskIds, action.group, ctx.extraCategories);
+    case "task.swap":
+      return swapBoxes(tasks, action.taskId, action.withId);
   }
 
   const task = find(tasks, action.taskId);
   if (action.type === "task.delete") return tasks.filter((t) => t.id !== task.id);
   const changed = changeTask(task, action, tasks, ctx);
   if (action.type === "step.delete" && isLoose(changed)) return tasks.filter((t) => t.id !== task.id);
-  return replace(tasks, changed);
+  return placed(tasks, replace(tasks, changed), action);
 }

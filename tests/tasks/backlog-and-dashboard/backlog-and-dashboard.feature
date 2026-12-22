@@ -97,6 +97,22 @@ Feature: Backlog and dashboard
     When it is starred
     Then its box is shown first
 
+  Scenario: Put the boxes in your own order
+    Given "Gym bag", "Call the bank" and "Update CV" are picked up
+    When "Update CV" is moved above "Gym bag"
+    Then the dashboard shows "Update CV", "Call the bank" and "Gym bag"
+    And undo puts them back
+
+  Scenario: A newly picked task joins at the end
+    Given the boxes were put in your own order
+    When another task is picked up
+    Then it is shown last
+
+  Scenario: A starred box can still be moved
+    Given "Update CV" is starred
+    When "Gym bag" is moved above it
+    Then "Gym bag" is shown first
+
   Scenario: No more than three stars
     Given three tasks are starred
     When a fourth is starred
