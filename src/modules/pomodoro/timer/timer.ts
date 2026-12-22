@@ -7,6 +7,7 @@ export interface PomodoroTarget {
   itemType: ItemType;
   label: string;
   pipelineName?: string;
+  category?: string; // for work that is not in the app
   stepId?: string;
 }
 

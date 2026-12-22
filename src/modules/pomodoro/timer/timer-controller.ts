@@ -72,8 +72,8 @@ export function createPomodoroTimer(deps: TimerDeps) {
 
     const { target } = timer;
     if (!target) return { itemType: "quick_task", label: "Focus session", ...base };
-    const { itemType, label, pipelineName } = target;
-    return { itemType, label, ...(pipelineName ? { pipelineName } : {}), ...base };
+    const { itemType, label, pipelineName, category } = target;
+    return { itemType, label, ...(pipelineName ? { pipelineName } : {}), ...(category ? { category } : {}), ...base };
   }
 
   // A rejected session is stored until a later attempt succeeds, so closing the page cannot lose it.

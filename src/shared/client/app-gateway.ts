@@ -7,6 +7,7 @@ export interface SessionLog {
   itemType: ItemType;
   label: string;
   pipelineName?: string;
+  category?: string;
   plannedMinutes: number;
   elapsedSeconds: number;
   completed: boolean;
