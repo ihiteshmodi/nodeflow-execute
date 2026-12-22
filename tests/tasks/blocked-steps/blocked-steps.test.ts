@@ -158,6 +158,16 @@ describe("a loose step in the backlog", () => {
 });
 
 describe("the dashboard box", () => {
+  it("says there is more to see when open steps are left out of it", () => {
+    const app = world();
+    app.given("Trip", { steps: ["A", "B", "C", "D", "E", "F"], ordered: true, picked: true });
+    setStatus(app, "Trip", "F", "blocked");
+
+    const { home } = dashboard(app).boxes[0];
+
+    expect(home.places.map((p) => p.nodes[0].title)).toEqual(["A", "B", "C", "F"]);
+    expect(home.partial).toBe(true);
+  });
   const stuckTrip = () => {
     const app = trip();
     app.finishStep("Trip", "Pick dates");

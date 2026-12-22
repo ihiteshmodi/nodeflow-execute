@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { presentBacklog } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { itemActions, pendingSave, presentWindow, type ItemFields } from "@/modules/tasks/detail-window/window-presenter";
@@ -134,6 +135,36 @@ describe("saving from the window", () => {
     save(app, "Call the bank", { title: "Ring the bank", category: "Money" });
 
     expect(app.task("Ring the bank")).toMatchObject({ category: "Money", steps: [expect.objectContaining({ title: "Ring the bank" })] });
+  });
+
+  // A one-step task can hold notes of its own as well as on its step, as older saves did.
+  const withOldNotes = () => {
+    const app = world();
+    app.given("Call the bank", { picked: true });
+    app.act({ type: "task.update", taskId: app.task("Call the bank").id, title: "Call the bank", category: "Home", details: "Ask for Priya", links: ["https://bank.example"] });
+    return app;
+  };
+
+  it("shows the notes and links a single step was given on its task", () => {
+    expect(window(withOldNotes(), "Call the bank")).toMatchObject({ details: "Ask for Priya", links: ["https://bank.example"] });
+  });
+
+  it("does not bring removed notes back when the single step is put back", () => {
+    const app = withOldNotes();
+
+    save(app, "Call the bank", { details: "", links: [] });
+    app.act({ type: "task.putBack", taskId: app.task("Call the bank").id });
+
+    expect(app.task("Call the bank")).toMatchObject({ details: "", links: [] });
+  });
+
+  it("lists a picked-up loose step under its new category", () => {
+    const app = world();
+    app.given("Call the bank", { picked: true });
+
+    save(app, "Call the bank", { category: "Money" });
+
+    expect(presentBacklog(app.state, TODAY).groups.map((g) => g.category)).toEqual(["Money"]);
   });
 
   it("refuses a link that is not a web address", () => {

@@ -1,7 +1,7 @@
 import { looseStatus, projectStatus, stepStatus } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
 import { groupOf } from "@/modules/tasks/domain/groups";
-import { isLoose } from "@/modules/tasks/domain/loose-step";
+import { isLoose, mergedNotes } from "@/modules/tasks/domain/loose-step";
 import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { placesOf } from "@/modules/tasks/domain/places";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
@@ -53,14 +53,15 @@ export function presentWindow(state: AppState, today: string, panel: { taskId: s
   const minutes = task.steps.filter((s) => !isCard(s) && s.state !== "done").reduce((sum, s) => sum + (s.minutes ?? 0), 0);
   const looseReason = task.blocked?.note ?? task.waiting?.note ?? "";
   const stepReason = step?.state === "waiting" || step?.state === "blocked" ? (step.note ?? "") : "";
+  const notes = single && step ? mergedNotes(task, step) : item;
 
   return {
     mode,
     taskId: task.id,
     stepId: step?.id ?? null,
     title: item.title,
-    details: item.details,
-    links: item.links,
+    details: notes.details,
+    links: notes.links,
     taskTitle: task.title,
     category: task.category,
     categories: [...new Set(state.tasks.map((t) => t.category))].sort(),
@@ -101,9 +102,19 @@ export function itemActions(state: AppState, taskId: string, stepId: string | nu
   const { title, details, links, category } = fields;
   const own = task.steps.length === 1 && task.steps[0].title === task.title;
   const actions: Action[] = [];
-  if (pendingSave(saved, { title, details, links })) actions.push({ type: "step.update", taskId, stepId, title, details, links });
-  if (category !== saved.category) {
-    actions.push({ type: "task.update", taskId, title: own ? title : task.title, category, details: task.details, links: task.links });
+  const rewritten = pendingSave(saved, { title, details, links }) !== null;
+  if (rewritten) actions.push({ type: "step.update", taskId, stepId, title, details, links });
+  // Notes an older save left on a one-step task are now on its step, so the task's copy goes.
+  const leftover = own && rewritten && Boolean(task.details || task.links.length);
+  if (category !== saved.category || leftover) {
+    actions.push({
+      type: "task.update",
+      taskId,
+      title: own ? title : task.title,
+      category,
+      details: leftover ? "" : task.details,
+      links: leftover ? [] : task.links,
+    });
   }
   return actions;
 }

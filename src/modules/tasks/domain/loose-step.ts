@@ -26,6 +26,12 @@ export const stuckFields = (step: Step): Pick<Task, "waiting" | "blocked"> => ({
   blocked: step.state === "blocked" ? { note: step.note } : undefined,
 });
 
+// The notes and links of a one-step task, wherever they were saved.
+export const mergedNotes = (task: Pick<Task, "details" | "links">, step: Step) => ({
+  details: [...new Set([task.details, step.details].filter(Boolean))].join("\n"),
+  links: [...new Set([...task.links, ...step.links])],
+});
+
 // The reverse, for a task that is still nothing more than its one untouched step.
 export function asLoose(task: Task): Task {
   const [step, ...others] = task.steps;
@@ -33,10 +39,9 @@ export function asLoose(task: Task): Task {
   return {
     ...task,
     ...stuckFields(step),
+    ...mergedNotes(task, step),
     steps: [],
     minutes: step.minutes,
-    details: [task.details, step.details].filter(Boolean).join("\n"),
-    links: [...new Set([...task.links, ...step.links])],
   };
 }
 

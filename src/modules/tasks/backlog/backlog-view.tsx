@@ -35,7 +35,8 @@ export function BacklogView() {
   // The selection survives a change of filter; steps since finished or gone drop out of it.
   const open = presentBacklog(state, today, { section: "steps" }).groups.flatMap((g) => g.rows);
   const selected = chosen.flatMap((key) => open.filter((row) => row.key === key));
-  const shownRows = view.groups.flatMap((g) => g.rows);
+  // Rows in a folded category are out of sight, so "Select all" leaves them alone.
+  const shownRows = view.groups.filter((g) => !folded.includes(g.category)).flatMap((g) => g.rows);
   const done = status === "done";
 
   async function make() {

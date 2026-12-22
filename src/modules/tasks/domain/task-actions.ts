@@ -324,13 +324,19 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
   };
 
   switch (action.type) {
-    case "task.update":
+    case "task.update": {
+      const category = action.category.trim() || "Uncategorized";
+      const [only, ...more] = task.steps;
+      // The only step of a one-step task follows it into its new category.
+      const follows = category !== task.category && only && !more.length && only.title === task.title;
       return touched({
         title: named(action.title, "A task"),
-        category: action.category.trim() || "Uncategorized",
+        category,
         details: action.details.trim(),
         links: webLinks(action.links),
+        ...(follows && { steps: [{ ...only, category: undefined }] }),
       });
+    }
     case "task.schedule": {
       if (task.doneOn) throw new ActionError(`"${task.title}" is already finished`);
       const next = when(action.scheduledFor, action.repeat, today);

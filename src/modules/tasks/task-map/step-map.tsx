@@ -35,9 +35,9 @@ export function StepMap({ box }: { box: TaskBoxView }) {
   const shown = atHome ? home : box.places.slice(row.start, row.end).map((nodes, i) => ({ index: row.start + i, nodes, hiddenBefore: 0 }));
   const slots = boxSlots(shown);
   const atEnd = (shown.at(-1)?.index ?? -1) === box.places.length - 1;
-  const tucked = box.home.hiddenAfter > 0 || home.some((place) => place.hiddenBefore > 0);
-  const earlierStart = atHome ? (tucked || anchor > 0 ? Math.max(0, anchor - 2) : null) : row.previous;
-  const laterStart = atHome && atEnd ? null : row.next;
+  const { partial } = box.home;
+  const earlierStart = atHome ? (partial || anchor > 0 ? Math.max(0, anchor - 2) : null) : row.previous;
+  const laterStart = atHome && atEnd && !partial ? null : row.next;
   const append = { taskId: box.id, after: box.lastSteps, before: [] };
   const inner = box.places.flat().find((n) => n.stepId === openId)?.subtask;
   // Opens the whole row just where the hidden steps are.
@@ -207,7 +207,7 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
   return (
     <div className="relative">
       <div
-        className={`flex h-32 w-32 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash} ${inner ? STACKED : ""}`}
+        className={`flex h-32 w-32 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash} ${inner ? STACKED : ""} ${inner?.blocked ? "border-alert" : ""}`}
         draggable={open}
         onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, `${box.id}|${node.stepId}`)}
         onDragOver={(event) => open && event.dataTransfer.types.includes(DRAG_TYPE) && event.preventDefault()}
@@ -243,6 +243,7 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
             </div>
             <div className="text-xs text-muted">
               {inner.done} of {inner.total} · {expanded ? "close" : "open"}
+              {inner.blocked > 0 && <span className="text-alert"> · ⛔ {inner.blocked}</span>}
             </div>
           </>
         )}

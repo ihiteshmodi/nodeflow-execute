@@ -21,7 +21,7 @@ const isStuck = (node: Progress) => node.state === "waiting" || node.state === "
 
 // What a box shows until the arrows are used: stuck steps where they are, only the step
 // finished last, and the open ones around it, so finished work never crowds out the rest.
-export function homeView<T extends Progress>(places: T[][]): { places: HomePlace<T>[]; hiddenAfter: number } {
+export function homeView<T extends Progress>(places: T[][]): { places: HomePlace<T>[]; hiddenAfter: number; partial: boolean } {
   const done = places.flat().filter((n) => n.state === "done");
   const last = done.reduce<T | null>((latest, n) => (!latest || (n.doneAt ?? "") >= (latest.doneAt ?? "") ? n : latest), null);
   const compact = places
@@ -41,6 +41,8 @@ export function homeView<T extends Progress>(places: T[][]): { places: HomePlace
   return {
     places: chosen.map((place, i) => ({ ...place, hiddenBefore: tucked(i ? chosen[i - 1].index + 1 : 0, place.index + 1) })),
     hiddenAfter: tucked((chosen.at(-1)?.index ?? -1) + 1, places.length),
+    // Something of the row is not on screen, so the arrows have somewhere to go.
+    partial: chosen.flatMap((place) => place.nodes).length < places.flat().length,
   };
 }
 
