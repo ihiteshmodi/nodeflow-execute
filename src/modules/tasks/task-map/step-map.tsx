@@ -5,6 +5,7 @@ import { useState } from "react";
 import { formatMinutes } from "@/modules/tasks/domain/minutes";
 import { sessionGroup } from "@/modules/tasks/domain/task";
 import type { NodeView, TaskBoxView } from "@/modules/tasks/dashboard/dashboard-presenter";
+import { cardClarity, veil, type Clarity } from "@/modules/tasks/focus-moment/focus-moment";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { StepPicker } from "./step-picker";
@@ -24,8 +25,9 @@ const STYLES = {
 const STACKED = "border-2 shadow-[5px_-5px_0_-1px_var(--color-bg),5px_-5px_0_0_var(--color-muted)]";
 
 // Four fixed places. Until the arrows are used it shows what is stuck, what was finished last and what is next.
-export function StepMap({ box }: { box: TaskBoxView }) {
+export function StepMap({ box, focusing = false }: { box: TaskBoxView; focusing?: boolean }) {
   const { ui } = useApp();
+  const clarity = focusing ? cardClarity(box.places) : null;
   const [requested, setRequested] = useState<number | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const home = box.home.places;
@@ -71,7 +73,7 @@ export function StepMap({ box }: { box: TaskBoxView }) {
                     />
                   )}
                   {place && place.hiddenBefore > 0 && <Hidden count={place.hiddenBefore} onShow={() => reveal(index)} />}
-                  {spot && <AddStep label={`Add a step before ${place!.nodes[0].title}`} taskId={box.id} {...spot} />}
+                  {spot && <AddStep label={`Add a step before ${place!.nodes[0].title}`} taskId={box.id} veiled={focusing} {...spot} />}
                 </div>
                 <div className="min-w-0 flex-1 space-y-2">
                   {place?.nodes.map((node) => (
@@ -79,12 +81,13 @@ export function StepMap({ box }: { box: TaskBoxView }) {
                       key={node.stepId}
                       box={box}
                       node={node}
+                      clarity={clarity?.[node.stepId]}
                       expanded={openId === node.stepId}
                       onToggle={() => setOpenId(openId === node.stepId ? null : node.stepId)}
                     />
                   )) ??
                     (atEnd && index === shown.length ? (
-                      <AddStep label={`Add a step at the end of ${box.title}`} square {...append} />
+                      <AddStep label={`Add a step at the end of ${box.title}`} square veiled={focusing} {...append} />
                     ) : (
                       <div aria-hidden className="h-40 w-full rounded-lg border border-dashed border-line/60" />
                     ))}
@@ -100,7 +103,7 @@ export function StepMap({ box }: { box: TaskBoxView }) {
         )}
         {atEnd && shown.length === slots.length && (
           <div className="ml-1 flex h-40 items-center">
-            <AddStep label={`Add a step at the end of ${box.title}`} align="right" {...append} />
+            <AddStep label={`Add a step at the end of ${box.title}`} align="right" veiled={focusing} {...append} />
           </div>
         )}
         <button
@@ -123,7 +126,7 @@ export function StepMap({ box }: { box: TaskBoxView }) {
           <button type="button" className="mb-2 cursor-pointer text-sm text-muted hover:underline" onClick={() => ui.openPanel({ taskId: inner.id, stepId: null })}>
             Inside: {inner.title}
           </button>
-          <StepMap key={inner.id} box={inner} />
+          <StepMap key={inner.id} box={inner} focusing={focusing} />
         </div>
       )}
     </div>
@@ -149,11 +152,13 @@ function AddStep({
   label,
   square = false,
   align = "left",
+  veiled,
   ...where
 }: {
   label: string;
   square?: boolean; // fills an empty place; otherwise a small round button on a connector
   align?: "left" | "right";
+  veiled: boolean;
   taskId: string;
   after: string[];
   before: string[];
@@ -161,27 +166,44 @@ function AddStep({
 }) {
   const [open, setOpen] = useState(false);
   const shape = square ? "h-40 w-full rounded-lg border-dashed text-xs gap-1" : "h-5 w-5 rounded-full";
+  const hidden = veil(veiled ? "blurred" : "clear");
 
   return (
-    <Popover
-      label={label}
-      buttonClass={`relative flex cursor-pointer items-center justify-center border border-muted bg-surface text-muted hover:border-ink hover:text-ink ${shape}`}
-      buttonContent={
-        <>
-          <Plus size={12} /> {square && "step"}
-        </>
-      }
-      align={align}
-      open={open}
-      onOpenChange={setOpen}
-    >
-      <StepPicker {...where} browse onAdded={() => setOpen(false)} />
-    </Popover>
+    <div className={`${square ? "w-full" : ""} ${hidden.className}`} inert={hidden.inert}>
+      <Popover
+        label={label}
+        buttonClass={`relative flex cursor-pointer items-center justify-center border border-muted bg-surface text-muted hover:border-ink hover:text-ink ${shape}`}
+        buttonContent={
+          <>
+            <Plus size={12} /> {square && "step"}
+          </>
+        }
+        align={align}
+        open={open}
+        onOpenChange={setOpen}
+      >
+        <StepPicker {...where} browse onAdded={() => setOpen(false)} />
+      </Popover>
+    </div>
   );
 }
 
-function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: NodeView; expanded: boolean; onToggle: () => void }) {
+function StepCard({
+  box,
+  node,
+  clarity,
+  expanded,
+  onToggle,
+}: {
+  box: TaskBoxView;
+  node: NodeView;
+  clarity?: Clarity; // set while Focus moment covers the task
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const { app, ui, timer, chime } = useApp();
+  const look = veil(clarity ?? "clear");
+  const arrows = veil(clarity ? "blurred" : "clear");
   const inner = node.subtask;
   const { flashStepId } = useStore(timer.store);
   const { state } = useAppView();
@@ -208,7 +230,8 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
   return (
     <div className="relative">
       <div
-        className={`flex h-40 w-full min-w-0 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash} ${inner ? STACKED : ""} ${inner?.blocked ? "border-alert" : ""}`}
+        className={`flex h-40 w-full min-w-0 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash} ${inner ? STACKED : ""} ${inner?.blocked ? "border-alert" : ""} ${look.className}`}
+        inert={look.inert}
         draggable={open}
         onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, `${box.id}|${node.stepId}`)}
         onDragOver={(event) => open && event.dataTransfer.types.includes(DRAG_TYPE) && event.preventDefault()}
@@ -299,7 +322,7 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
         )}
       </div>
       {(node.swapLeft || node.swapRight) && (
-        <div className="flex justify-between">
+        <div className={`flex justify-between ${arrows.className}`} inert={arrows.inert}>
           <button
             type="button"
             className="btn-icon p-0.5"

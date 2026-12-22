@@ -3,6 +3,7 @@ import { presentBacklog } from "@/modules/tasks/backlog/backlog-presenter";
 import { pickable } from "@/modules/tasks/dashboard/dashboard-presenter";
 import type { Group } from "@/modules/tasks/domain/groups";
 import { createUiStore } from "@/shared/client/ui-store";
+import { memory } from "../memory";
 import { world } from "../world";
 
 const TODAY = "2026-12-22";
@@ -85,11 +86,10 @@ describe("Focus and Extra Time", () => {
   });
 
   it("remembers the view used last", () => {
-    let saved: string | null = null;
-    const memory = { load: () => saved, save: (view: string) => void (saved = view) };
-    createUiStore(memory).showGroup("extra");
+    const saved = memory();
+    createUiStore(saved).showGroup("extra");
 
-    const reopened = createUiStore(memory);
+    const reopened = createUiStore(saved);
     reopened.restore();
 
     expect(reopened.store.get().group).toBe("extra");

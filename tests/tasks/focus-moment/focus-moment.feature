@@ -1,0 +1,45 @@
+Feature: Focus moment
+  As a person who has agents working on several tasks at once
+  I want to see only the card I am working on in each task
+  So that nothing else on the board pulls me away
+
+  Background:
+    Given the task "Job Hunt" is in progress with the ordered steps "Write CV", "Send CV", "Follow up", "Interview prep", "Offer"
+    And "Write CV" is done and "Send CV" is waiting on an agent
+    And the task "Trip" is in progress with the ordered steps "Book train", "Book hotel"
+
+  Scenario: It never starts by itself
+    Then nothing on the board is blurred
+
+  Scenario: Starting with nothing ticked covers every task
+    When Focus moment is started with no task ticked
+    Then in "Job Hunt" the cards "Send CV" and "Follow up" are clear
+    And "Interview prep" is slightly blurred
+    And "Write CV" and "Offer" are blurred
+    And in "Trip" "Book train" is clear and "Book hotel" is slightly blurred
+
+  Scenario: Only the ticked tasks are covered
+    When Focus moment is started with "Job Hunt" ticked
+    Then "Trip" is blurred as a whole
+
+  Scenario: Done moves the clear card on
+    Given Focus moment is on
+    When "Follow up" is marked done
+    Then "Interview prep" is clear and "Offer" is slightly blurred
+
+  Scenario: Waiting keeps a card clear and brings up the next one
+    Given Focus moment is on
+    When "Follow up" is marked waiting
+    Then "Send CV", "Follow up" and "Interview prep" are clear
+
+  Scenario: A task with no order has one card to do now
+    Given the task "Health cover" is in progress with the steps "Compare plans", "Call agent", "Pay" in no order
+    When Focus moment is started with no task ticked
+    Then "Compare plans" is clear, "Call agent" is slightly blurred and "Pay" is blurred
+
+  Scenario: It stays on until it is ended
+    Given Focus moment is on with "Job Hunt" ticked
+    When the app is opened again
+    Then Focus moment is still on with "Job Hunt" ticked
+    When it is ended
+    Then nothing on the board is blurred, also after opening the app again

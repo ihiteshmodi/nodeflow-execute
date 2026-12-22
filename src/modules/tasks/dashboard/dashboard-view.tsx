@@ -3,7 +3,10 @@
 import { MessageSquare, Plus, Star, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { RoutinesSection } from "@/modules/execution/routines-today/routines-section";
+import { SizeButtons } from "@/modules/tasks/board-size/size-buttons";
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
+import { FocusButton } from "@/modules/tasks/focus-moment/focus-button";
+import { covers, veil } from "@/modules/tasks/focus-moment/focus-moment";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
 import { StepMap } from "@/modules/tasks/task-map/step-map";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
@@ -14,44 +17,60 @@ import { QuickWins } from "./quick-wins";
 
 export function DashboardView() {
   const { app, ui } = useApp();
-  const { filter } = useStore(ui.store);
+  const { filter, zoom, focus } = useStore(ui.store);
   const { state, today, now } = useAppView();
   const view = presentDashboard(state, today, now, filter);
   const [arranging, setArranging] = useState(false);
+  const focusing = focus !== null;
+  const others = veil(focusing ? "blurred" : "clear"); // what belongs to no task on the left
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
       <section aria-label="Tasks in progress" className="space-y-4">
-        <div className="flex items-center gap-2">
-          <h1 className="flex-1 text-lg font-semibold">In progress</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-lg font-semibold">In progress</h1>
+          <SizeButtons />
+          <FocusButton tasks={view.order} />
+          <span className="flex-1" />
           {filter !== "all" && (
             <button type="button" className="btn-ghost" onClick={() => ui.setFilter("all")}>
               Showing {filter} only · Show all
             </button>
           )}
-          {view.order.length > 1 && <OrderToggle on={arranging} label="Change the order of tasks in progress" text="Reorder" onToggle={() => setArranging(!arranging)} />}
+          {!focusing && view.order.length > 1 && <OrderToggle on={arranging} label="Change the order of tasks in progress" text="Reorder" onToggle={() => setArranging(!arranging)} />}
         </div>
-        {arranging ? (
-          <OrderList
-            kind="box"
-            label="Task order"
-            items={view.order}
-            onSwap={(taskId, withId) => void app.dispatch({ type: "task.swap", taskId, withId })}
-          />
-        ) : (
-          <>
-            {view.boxes.length === 0 && (
-              <p className="text-sm text-muted">
-                {filter === "all" ? "Nothing picked up yet. Pick a task from the backlog." : `Nothing is ${filter}.`}
-              </p>
-            )}
-            {view.boxes.map((box) => (
-              <TaskBox key={box.id} box={box} />
-            ))}
-            <PickUp />
-            {filter === "all" && <QuickWins steps={view.quickWins} />}
-          </>
-        )}
+        <div className="space-y-4" style={{ zoom: zoom / 100 }}>
+          {arranging && !focusing ? (
+            <OrderList
+              kind="box"
+              label="Task order"
+              items={view.order}
+              onSwap={(taskId, withId) => void app.dispatch({ type: "task.swap", taskId, withId })}
+            />
+          ) : (
+            <>
+              {view.boxes.length === 0 && (
+                <p className="text-sm text-muted">
+                  {filter === "all" ? "Nothing picked up yet. Pick a task from the backlog." : `Nothing is ${filter}.`}
+                </p>
+              )}
+              {focusing && view.boxes.length > 0 && !view.boxes.some((box) => covers(focus, box.id)) && (
+                <p className="text-sm text-muted">None of the ticked tasks is here. Press Exit focus to see everything.</p>
+              )}
+              {view.boxes.map((box) => (
+                <TaskBox key={box.id} box={box} />
+              ))}
+              <div {...others}>
+                <PickUp />
+              </div>
+              {filter === "all" && (
+                <div {...others}>
+                  <QuickWins steps={view.quickWins} />
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </section>
 
       <aside className="space-y-6">
@@ -95,16 +114,23 @@ export function DashboardView() {
 
 function TaskBox({ box }: { box: TaskBoxView }) {
   const { app, ui } = useApp();
+  const { focus } = useStore(ui.store);
+  const covered = focus !== null && covers(focus, box.id);
+  // An unticked task steps back whole; in a ticked one only the name stays clear.
+  const whole = veil(focus !== null && !covered ? "blurred" : "clear");
+  const extra = veil(covered ? "blurred" : "clear");
 
   return (
     <article
-      className={`card p-4 ${box.blocked ? "border-alert shadow-[0_0_18px_rgba(239,68,68,0.25)]" : box.waiting ? "border-wait shadow-[0_0_18px_rgba(245,158,11,0.2)]" : ""}`}
+      className={`card p-4 ${box.blocked ? "border-alert shadow-[0_0_18px_rgba(239,68,68,0.25)]" : box.waiting ? "border-wait shadow-[0_0_18px_rgba(245,158,11,0.2)]" : ""} ${whole.className}`}
+      inert={whole.inert}
       aria-label={box.title}
     >
       <header className="mb-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className={`btn-icon p-0.5 ${box.starred ? "text-done" : ""}`}
+          className={`btn-icon p-0.5 ${box.starred ? "text-done" : ""} ${extra.className}`}
+          inert={extra.inert}
           aria-pressed={box.starred}
           aria-label={`Star ${box.title}`}
           title="Top priority"
@@ -118,27 +144,29 @@ function TaskBox({ box }: { box: TaskBoxView }) {
             {box.title}
           </button>
         </h2>
-        <span className="pill border-line text-muted">{box.category}</span>
-        {box.group === "extra" && <span className="pill border-line text-muted">{GROUP_LABELS.extra}</span>}
-        {box.total > 1 && (
-          <span className="text-xs text-muted tabular-nums">
-            {box.done} of {box.total} done
-          </span>
-        )}
-        {box.comments > 0 && (
-          <span className="inline-flex items-center gap-1 text-xs text-muted" title={`${box.comments} ${box.comments === 1 ? "comment" : "comments"} on this task`}>
-            <MessageSquare size={12} />
-            {box.comments}
-          </span>
-        )}
-        {box.blocked > 0 && <span className="pill border-alert/60 text-alert">⛔ {box.blocked} blocked</span>}
-        {box.waiting > 0 && <span className="pill border-wait/60 text-wait">⏳ {box.waiting} waiting</span>}
-        {box.untouched !== null && <span className="pill border-wait/60 text-wait">untouched {box.untouched} days</span>}
-        <button type="button" className="btn-ghost ml-auto text-xs" onClick={() => void app.dispatch({ type: "task.putBack", taskId: box.id })}>
-          Put back
-        </button>
+        <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-2 ${extra.className}`} inert={extra.inert}>
+          <span className="pill border-line text-muted">{box.category}</span>
+          {box.group === "extra" && <span className="pill border-line text-muted">{GROUP_LABELS.extra}</span>}
+          {box.total > 1 && (
+            <span className="text-xs text-muted tabular-nums">
+              {box.done} of {box.total} done
+            </span>
+          )}
+          {box.comments > 0 && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted" title={`${box.comments} ${box.comments === 1 ? "comment" : "comments"} on this task`}>
+              <MessageSquare size={12} />
+              {box.comments}
+            </span>
+          )}
+          {box.blocked > 0 && <span className="pill border-alert/60 text-alert">⛔ {box.blocked} blocked</span>}
+          {box.waiting > 0 && <span className="pill border-wait/60 text-wait">⏳ {box.waiting} waiting</span>}
+          {box.untouched !== null && <span className="pill border-wait/60 text-wait">untouched {box.untouched} days</span>}
+          <button type="button" className="btn-ghost ml-auto text-xs" onClick={() => void app.dispatch({ type: "task.putBack", taskId: box.id })}>
+            Put back
+          </button>
+        </div>
       </header>
-      <StepMap box={box} />
+      <StepMap box={box} focusing={covered} />
     </article>
   );
 }

@@ -12,4 +12,7 @@
 | Waiting | Started, but held by someone or something else (an AI agent, a delivery, a person). |
 | Next step | A step whose earlier steps are all done. |
 | Star | Marks a top-priority task on the board (was "frog"). |
+| Focus | The group of work that is not Extra Time. |
+| Focus moment | A view of the dashboard, started by hand, where only the live cards stay clear. Not the same as the Focus group. |
+| Live card | A waiting or blocked card, or the card that can be done now. |
 | Undo | Takes back the last change only. |

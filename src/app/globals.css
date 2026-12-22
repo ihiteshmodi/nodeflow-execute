@@ -51,6 +51,15 @@ body {
   }
 }
 
+/* Focus moment: what is not being worked on stays in place but steps back. */
+@utility veil-faint {
+  @apply pointer-events-none opacity-70 blur-[1.5px] select-none;
+}
+
+@utility veil-blurred {
+  @apply pointer-events-none opacity-35 blur-[5px] select-none;
+}
+
 @utility card {
   @apply rounded-xl border border-line bg-surface;
 }

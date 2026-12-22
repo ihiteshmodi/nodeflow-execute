@@ -10,13 +10,19 @@ export interface UiSnapshot {
   panel: { taskId: string; stepId: string | null } | null; // details of a task, or of one of its steps
   // id null creates a new one; `cadence` opens the editor on that kind of schedule
   routineEditor: { id: string | null; cadence?: "custom" | "interval"; schedule?: Recurrence } | null;
+  zoom: number; // size of the dashboard's left side, in percent
+  focus: string[] | null; // Focus moment: the ticked tasks, none meaning all; null when it is off
 }
 
-export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, routineEditor: null };
+export const ZOOM = { min: 70, max: 150, step: 10 };
+
+export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, routineEditor: null, zoom: 100, focus: null };
+
+type Remembered = "group" | "zoom" | "focus";
 
 export interface UiMemory {
-  load: () => string | null;
-  save: (group: string) => void;
+  load: (key: Remembered) => unknown;
+  save: (key: Remembered, value: UiSnapshot[Remembered]) => void;
 }
 
 const forgetful: UiMemory = { load: () => null, save: () => {} };
@@ -24,17 +30,26 @@ const forgetful: UiMemory = { load: () => null, save: () => {} };
 export function createUiStore(memory: UiMemory = forgetful) {
   const store = createObservable<UiSnapshot>(initialUi);
   const patch = (changes: Partial<UiSnapshot>) => store.set({ ...store.get(), ...changes });
+  const keep = <K extends Remembered>(key: K, value: UiSnapshot[K]) => {
+    patch({ [key]: value });
+    memory.save(key, value);
+  };
+  const sized = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
   return {
     store,
     setFilter: (filter: DashboardFilter) => patch({ filter }),
-    showGroup: (group: GroupFilter) => {
-      patch({ group });
-      memory.save(group);
-    },
+    showGroup: (group: GroupFilter) => keep("group", group),
+    resize: (direction: 1 | -1) => keep("zoom", sized(store.get().zoom + direction * ZOOM.step)),
+    startFocus: (ticked: string[]) => keep("focus", ticked),
+    endFocus: () => keep("focus", null),
     // Called in the browser only, after the first render.
     restore: () => {
-      const saved = memory.load();
-      if (saved === "focus" || saved === "extra" || saved === "all") patch({ group: saved });
+      const group = memory.load("group");
+      if (group === "focus" || group === "extra" || group === "all") patch({ group });
+      const zoom = memory.load("zoom");
+      if (typeof zoom === "number") patch({ zoom: sized(zoom) });
+      const focus = memory.load("focus");
+      if (Array.isArray(focus)) patch({ focus: focus.filter((id) => typeof id === "string") });
     },
     openPanel: (panel: UiSnapshot["panel"]) => patch({ panel }),
     editRoutine: (routineEditor: UiSnapshot["routineEditor"]) => patch({ routineEditor }),

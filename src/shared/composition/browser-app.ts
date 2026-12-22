@@ -10,7 +10,6 @@ import { routineDate } from "@/shared/calendar/calendar-day";
 
 const TIMER_KEY = "nodeflow.timer";
 const UNSAVED_KEY = "nodeflow.unsavedSessions";
-const GROUP_KEY = "nodeflow.group";
 const REFRESH_MS = 4_000; // outside changes show within 5 seconds
 
 function readStored<T>(key: string): T | null {
@@ -36,8 +35,8 @@ export function createBrowserApp() {
   const gateway = createHttpGateway();
   const app = createAppStore(gateway);
   const ui = createUiStore({
-    load: () => readStored<string>(GROUP_KEY),
-    save: (group) => window.localStorage.setItem(GROUP_KEY, JSON.stringify(group)),
+    load: (key) => readStored(`nodeflow.${key}`),
+    save: (key, value) => window.localStorage.setItem(`nodeflow.${key}`, JSON.stringify(value)),
   });
   const chime = createChime();
   const clock = createObservable(0); // 0 until started, so nothing time-based renders on the server
