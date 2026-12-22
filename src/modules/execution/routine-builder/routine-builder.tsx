@@ -19,7 +19,7 @@ const CADENCES: [CadenceKey, string][] = [
 
 export function RoutineBuilder({ routineId, onClose }: { routineId: string | null; onClose: () => void }) {
   const { app } = useApp();
-  const { state, today, error } = useAppView();
+  const { state, routineDay, error } = useAppView();
   const existing = state.routines.find((r) => r.id === routineId);
   const stagesOf = existing?.kind === "stages" ? existing : null;
 
@@ -40,7 +40,7 @@ export function RoutineBuilder({ routineId, onClose }: { routineId: string | nul
     if (cadence === "custom") return { kind: "weekdays" as const, days };
     // Keeps the starting day of an "alternate days" routine when only other things are edited.
     if (existing && cadenceKey(existing.cadence) === cadence) return existing.cadence;
-    return cadenceFor(cadence, today);
+    return cadenceFor(cadence, routineDay);
   }
 
   async function save() {

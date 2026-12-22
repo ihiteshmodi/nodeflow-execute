@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFakeGateway } from "@/shared/client/fake-app-gateway";
+import type { SessionLog } from "@/shared/client/app-gateway";
 import type { PomodoroTarget, TimerState } from "./timer";
 import { createPomodoroTimer } from "./timer-controller";
 
@@ -14,7 +15,13 @@ const step: PomodoroTarget = {
 
 function memoryStorage(initial: TimerState | null = null) {
   let saved = initial;
-  return { load: () => saved, save: (timer: TimerState) => void (saved = timer) };
+  let unsaved: SessionLog[] = [];
+  return {
+    load: () => saved,
+    save: (timer: TimerState) => void (saved = timer),
+    loadUnsaved: () => unsaved,
+    saveUnsaved: (sessions: SessionLog[]) => void (unsaved = sessions),
+  };
 }
 
 function setup(options: { defaultTarget?: PomodoroTarget | null; storage?: ReturnType<typeof memoryStorage> } = {}) {
@@ -170,6 +177,28 @@ describe("pomodoro timer", () => {
 
     expect([first.gateway.sessions.length, second.gateway.sessions.length]).toEqual([1, 0]);
     expect(second.view().timer.mode).toBe("break");
+  });
+
+  it("keeps a rejected session visible and stored while later ones save, until a retry succeeds", async () => {
+    const storage = memoryStorage();
+    const { timer, gateway, pass, view } = setup({ storage });
+    gateway.failLogging = true;
+    timer.startQuick();
+    await pass(2 * MINUTE);
+    gateway.failLogging = false;
+    timer.startQuick();
+    await pass(2 * MINUTE);
+
+    expect(view().unsaved).toHaveLength(1);
+    const reopened = setup({ storage });
+    reopened.timer.restore();
+    expect(reopened.view().unsaved).toHaveLength(1);
+
+    await reopened.timer.retryUnsaved();
+
+    expect(reopened.gateway.sessions).toHaveLength(1);
+    expect(reopened.view().unsaved).toEqual([]);
+    expect(storage.loadUnsaved()).toEqual([]);
   });
 
   it("finishes a session that ran out while the page was closed", async () => {

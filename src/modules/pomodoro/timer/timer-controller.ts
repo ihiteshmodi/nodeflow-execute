@@ -15,6 +15,8 @@ import {
 export interface TimerStorage {
   load(): TimerState | null;
   save(timer: TimerState): void;
+  loadUnsaved(): SessionLog[];
+  saveUnsaved(sessions: SessionLog[]): void;
 }
 
 export interface TimerDeps {
@@ -74,13 +76,18 @@ export function createPomodoroTimer(deps: TimerDeps) {
     return { itemType, label, ...(pipelineName ? { pipelineName } : {}), ...base };
   }
 
+  // A rejected session is stored until a later attempt succeeds, so closing the page cannot lose it.
   async function write(session: SessionLog) {
+    let failure: string | null = null;
     try {
       await deps.logSession(session);
-      patch({ logError: null });
     } catch (error) {
-      patch({ unsaved: [...store.get().unsaved, session], logError: (error as Error).message });
+      failure = (error as Error).message;
     }
+    const others = store.get().unsaved.filter((s) => s.startedAt !== session.startedAt);
+    const unsaved = failure ? [...others, session] : others;
+    deps.storage.saveUnsaved(unsaved);
+    patch({ unsaved, logError: failure ?? (unsaved.length ? store.get().logError : null) });
   }
 
   // The timer is moved on before writing, so a session can never be logged twice.
@@ -140,13 +147,11 @@ export function createPomodoroTimer(deps: TimerDeps) {
       await endSession(timer.mode === "focus" ? "break" : "focus", true);
     },
     async retryUnsaved() {
-      const { unsaved } = store.get();
-      patch({ unsaved: [], logError: null });
-      for (const session of unsaved) await write(session);
+      for (const session of store.get().unsaved) await write(session);
     },
     restore() {
       const saved = deps.storage.load();
-      if (saved) patch({ timer: saved });
+      patch({ timer: saved ?? store.get().timer, unsaved: deps.storage.loadUnsaved() });
     },
     // Durations can change after settings load; an untouched timer should show the new length.
     refreshDurations() {

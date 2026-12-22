@@ -259,7 +259,8 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
 
     case "pipeline.resetDelay": {
       const pipeline = findPipeline(state, action.pipelineId);
-      return replacePipeline(state, { ...pipeline, delayCount: 0, lastDeferredDate: null });
+      // lastDeferredDate stays, so the same day cannot be counted a second time.
+      return replacePipeline(state, { ...pipeline, delayCount: 0 });
     }
 
     case "pipeline.schedule": {
@@ -269,7 +270,6 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
         ...pipeline,
         scheduledFor: action.scheduledFor,
         delayCount: 0,
-        lastDeferredDate: null,
         lastTouchedOn: today,
       });
     }
@@ -366,8 +366,11 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
       const parsed = parseQuickTaskInput(action.text, today);
       if (!parsed.title) throw new ActionError("Quick task needs a title");
       requireDay(action.scheduledFor);
-      const repeat = action.repeat ?? null;
-      let scheduledFor = action.scheduledFor ?? parsed.scheduledFor;
+      const chosen = action.scheduledFor ?? parsed.scheduledFor;
+      const requested = action.repeat ?? null;
+      // "Every other day" counts from the day the user chose, not from the day it was typed.
+      const repeat = requested?.kind === "every_other_day" ? { ...requested, anchor: chosen ?? today } : requested;
+      let scheduledFor = chosen;
       if (repeat) {
         scheduledFor = nextDueOn(repeat, scheduledFor ?? today);
         if (!scheduledFor) throw new ActionError("That repeat rule never comes due");

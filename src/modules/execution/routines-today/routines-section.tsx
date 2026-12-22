@@ -40,7 +40,7 @@ export function RoutinesSection() {
 
 export function CadencePill({ routine }: { routine: Pick<RoutineView, "id" | "title" | "cadence"> }) {
   const { app } = useApp();
-  const { today } = useAppView();
+  const { routineDay } = useAppView();
   const keys: CadenceKey[] = ["daily", "alternate", "mwf", ...(routine.cadence === "custom" ? (["custom"] as const) : [])];
 
   return (
@@ -51,7 +51,7 @@ export function CadencePill({ routine }: { routine: Pick<RoutineView, "id" | "ti
       onChange={(event) => {
         const key = event.target.value as CadenceKey;
         if (key !== "custom") {
-          void app.dispatch({ type: "routine.setCadence", routineId: routine.id, cadence: cadenceFor(key, today) });
+          void app.dispatch({ type: "routine.setCadence", routineId: routine.id, cadence: cadenceFor(key, routineDay) });
         }
       }}
     >

@@ -7,6 +7,7 @@ export interface UiSnapshot {
   quickOpen: boolean;
   builder: { kind: "pipeline" | "routine"; id: string | null } | null; // id null creates a new one
   dismissedCallouts: ReadonlySet<string>;
+  attentionRequested: boolean; // scroll there once the tray is on screen
 }
 
 export const initialUi: UiSnapshot = {
@@ -15,6 +16,7 @@ export const initialUi: UiSnapshot = {
   quickOpen: false,
   builder: null,
   dismissedCallouts: new Set(),
+  attentionRequested: false,
 };
 
 export function createUiStore() {
@@ -22,7 +24,8 @@ export function createUiStore() {
   const patch = (changes: Partial<UiSnapshot>) => store.set({ ...store.get(), ...changes });
   return {
     store,
-    toggleReadyOnly: () => patch({ readyOnly: !store.get().readyOnly }),
+    setReadyOnly: (readyOnly: boolean) => patch({ readyOnly }),
+    requestAttention: (attentionRequested: boolean) => patch({ attentionRequested }),
     openReview: (review: UiSnapshot["review"]) => patch({ review }),
     setQuickOpen: (quickOpen: boolean) => patch({ quickOpen }),
     openBuilder: (builder: UiSnapshot["builder"]) => patch({ builder }),

@@ -2,27 +2,30 @@ import { createChime } from "@/modules/pomodoro/timer/chime";
 import { resolveTarget } from "@/modules/pomodoro/timer/targets";
 import type { TimerState } from "@/modules/pomodoro/timer/timer";
 import { createPomodoroTimer, type TimerStorage } from "@/modules/pomodoro/timer/timer-controller";
-import { createHttpGateway } from "@/shared/client/app-gateway";
+import { createHttpGateway, type SessionLog } from "@/shared/client/app-gateway";
 import { createAppStore } from "@/shared/client/app-store";
 import { createObservable } from "@/shared/client/observable";
 import { createUiStore } from "@/shared/client/ui-store";
 import { routineDate } from "@/shared/calendar/calendar-day";
 
 const TIMER_KEY = "nodeflow.timer";
+const UNSAVED_KEY = "nodeflow.unsavedSessions";
+
+function readStored<T>(key: string): T | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
 
 function localTimerStorage(): TimerStorage {
   return {
-    load() {
-      try {
-        const raw = window.localStorage.getItem(TIMER_KEY);
-        return raw ? (JSON.parse(raw) as TimerState) : null;
-      } catch {
-        return null;
-      }
-    },
-    save(timer) {
-      window.localStorage.setItem(TIMER_KEY, JSON.stringify(timer));
-    },
+    load: () => readStored<TimerState>(TIMER_KEY),
+    save: (timer) => window.localStorage.setItem(TIMER_KEY, JSON.stringify(timer)),
+    loadUnsaved: () => readStored<SessionLog[]>(UNSAVED_KEY) ?? [],
+    saveUnsaved: (sessions) => window.localStorage.setItem(UNSAVED_KEY, JSON.stringify(sessions)),
   };
 }
 

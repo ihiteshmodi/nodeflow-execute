@@ -202,7 +202,10 @@ describe("step notes and rescheduling", () => {
     const id = state.pipelines[0].id;
     state = applyAction(state, { type: "pipeline.defer", pipelineId: id }, ctx());
     state = applyAction(state, { type: "pipeline.schedule", pipelineId: id, scheduledFor: "2026-12-28" }, ctx());
-    expect(state.pipelines[0]).toMatchObject({ delayCount: 0, lastDeferredDate: null, scheduledFor: "2026-12-28" });
+    expect(state.pipelines[0]).toMatchObject({ delayCount: 0, scheduledFor: "2026-12-28" });
+
+    state = applyAction(state, { type: "pipeline.defer", pipelineId: id }, ctx());
+    expect(state.pipelines[0]).toMatchObject({ delayCount: 0, totalDelays: 1 });
   });
 });
 
@@ -231,6 +234,15 @@ describe("quick task actions", () => {
   it("lets a chosen date override a date word in the text", () => {
     const state = applyAction(emptyState(), { type: "quick.add", text: "Ship it Fri", scheduledFor: "2026-12-30" }, ctx());
     expect(state.quickTasks[0]).toMatchObject({ title: "Ship it", scheduledFor: "2026-12-30" });
+  });
+
+  it("starts an every-other-day task on the chosen date", () => {
+    const state = applyAction(
+      emptyState(),
+      { type: "quick.add", text: "Water plants", scheduledFor: "2026-12-23", repeat: { kind: "every_other_day", anchor: TODAY } },
+      ctx(),
+    );
+    expect(state.quickTasks[0]).toMatchObject({ scheduledFor: "2026-12-23", repeat: { anchor: "2026-12-23" } });
   });
 
   it("drops a task, or promotes it to a one-step pipeline", () => {

@@ -15,6 +15,7 @@ export function PomodoroWidget() {
   const fallback = ready ? resolveTarget(state, routineDay, timer.target) : timer.target;
   const view = presentPomodoro(timer, now, fallback);
   const targets = ready ? readyTargets(state, routineDay) : [];
+  const { quick } = state.settings.durations;
 
   function toggle() {
     chime.prime();
@@ -69,14 +70,14 @@ export function PomodoroWidget() {
         type="button"
         className="btn-ghost tabular-nums"
         disabled={!view.canQuick}
-        title="Two minute quick task"
+        title={`${quick} minute quick task`}
         onClick={() => {
           chime.prime();
           controller.startQuick();
         }}
       >
         <Zap size={14} />
-        2:00
+        {quick}:00
       </button>
     </div>
   );

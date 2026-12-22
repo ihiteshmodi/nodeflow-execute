@@ -23,8 +23,13 @@ export function TopBar() {
   const { logError, unsaved } = useStore(timer.store);
   const pills = ready ? presentStatus(state, today) : { ready: 0, waiting: 0, delayed: 0, quick: 0 };
 
-  const onDashboard = (action: () => void) => {
-    action();
+  // From another page the filter is switched on; on the dashboard the pill toggles it.
+  const showReady = () => {
+    ui.setReadyOnly(pathname === "/" ? !readyOnly : true);
+    if (pathname !== "/") router.push("/");
+  };
+  const showDelayed = () => {
+    ui.requestAttention(true);
     if (pathname !== "/") router.push("/");
   };
 
@@ -55,18 +60,14 @@ export function TopBar() {
           type="button"
           aria-pressed={readyOnly}
           className={`pill cursor-pointer border-done/50 text-done ${readyOnly ? "bg-done/15" : ""}`}
-          onClick={() => onDashboard(ui.toggleReadyOnly)}
+          onClick={showReady}
         >
           {pills.ready} Ready
         </button>
         <button type="button" className="pill cursor-pointer border-ready/50 text-ready" onClick={() => ui.openReview("queue")}>
           {pills.waiting} Waiting<span className="hidden xl:inline">on Agent</span>
         </button>
-        <button
-          type="button"
-          className="pill cursor-pointer border-wait/50 text-wait"
-          onClick={() => onDashboard(() => requestAnimationFrame(() => document.getElementById("needs-attention")?.scrollIntoView({ behavior: "smooth" })))}
-        >
+        <button type="button" className="pill cursor-pointer border-wait/50 text-wait" onClick={showDelayed}>
           {pills.delayed} Delayed
         </button>
         <button type="button" className="pill cursor-pointer border-wait/50 text-wait" onClick={() => ui.setQuickOpen(true)}>
@@ -74,9 +75,11 @@ export function TopBar() {
         </button>
       </div>
 
-      {(error || logError) && (
+      {(error || logError || unsaved.length > 0) && (
         <div role="alert" className="card absolute top-full right-5 mt-2 flex items-center gap-3 border-alert/60 px-4 py-2 text-sm">
-          <span>{error ?? `${logError} (${unsaved.length} session not saved)`}</span>
+          <span>
+            {error ?? `${logError ?? "Could not write to the Obsidian vault"} (${unsaved.length} session not saved)`}
+          </span>
           {!error && (
             <button type="button" className="btn-ghost" onClick={() => void timer.retryUnsaved()}>
               Retry

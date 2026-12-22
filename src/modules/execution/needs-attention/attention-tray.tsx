@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { presentAttention, type AttentionItem } from "./attention-presenter";
@@ -10,13 +10,21 @@ const BORDERS = { normal: "", amber: "border-wait border-2", red: "border-alert 
 
 export function AttentionTray() {
   const { ui } = useApp();
-  const { dismissedCallouts } = useStore(ui.store);
+  const { dismissedCallouts, attentionRequested } = useStore(ui.store);
   const { state, today } = useAppView();
+  const section = useRef<HTMLElement>(null);
   const items = presentAttention(state, today, dismissedCallouts);
   const pinned = new Set([state.frogSlots.primaryId, ...state.frogSlots.secondaryIds]);
 
+  // Runs when the tray appears, so the pill also works from other pages.
+  useEffect(() => {
+    if (!attentionRequested) return;
+    section.current?.scrollIntoView({ behavior: "smooth" });
+    ui.requestAttention(false);
+  }, [attentionRequested, ui]);
+
   return (
-    <section id="needs-attention" aria-label="Needs Attention" className="scroll-mt-20 space-y-2">
+    <section ref={section} id="needs-attention" aria-label="Needs Attention" className="scroll-mt-20 space-y-2">
       <h2 className="font-semibold">Needs Attention</h2>
       {items.length === 0 && <p className="text-sm text-muted">Nothing is delayed.</p>}
       {items.map((item) => (

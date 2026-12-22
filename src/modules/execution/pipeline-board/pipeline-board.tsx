@@ -30,7 +30,7 @@ export function PipelineBoard() {
         <div className="space-y-3">
           <div className="flex items-center justify-between text-sm text-muted">
             <span>Showing ready steps only.</span>
-            <button type="button" className="btn-ghost" onClick={ui.toggleReadyOnly}>
+            <button type="button" className="btn-ghost" onClick={() => ui.setReadyOnly(false)}>
               Show all
             </button>
           </div>
