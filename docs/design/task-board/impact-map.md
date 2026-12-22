@@ -26,7 +26,7 @@
 - Statuses are doing, waiting and completed. There is no "blocked" status.
 - A Pomodoro can be started by typing a name, with an optional category.
 
-**Assumed, awaiting approval**
+**Also approved**
 - Steps are ordered by connecting them; "+" on a connector adds a step in between.
 - Frogs become up to 3 optional stars, shown first.
 - Quick tasks become ordinary tasks without steps; repeat still works.
