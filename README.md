@@ -19,6 +19,26 @@ To try things out on a copy of your data, set `NODEFLOW_DATA_DIR` to a folder ho
 NODEFLOW_DATA_DIR=/tmp/nodeflow-copy npm run dev
 ```
 
+## Using it from an agent
+
+One address holds everything a small agent needs, so it never has to read the code:
+
+```bash
+curl http://localhost:3000/api/agent          # every function: what it does, its inputs, an example
+curl -X POST http://localhost:3000/api/agent -H 'Content-Type: application/json' \
+  -d '{"name": "put_under", "arguments": {"task": "Garden work", "items": ["Fix fence", "Paint shed"]}}'
+# {"ok":true,"message":"Put \"Fix fence\", \"Paint shed\" under \"Garden work\""}
+```
+
+`GET` returns `tools` in the tool-calling format that local model runners (Ollama, LM Studio) accept, with `rules` and `examples` to put in the model's instructions. Give the model those tools, and `POST` each tool call it makes as `{"name", "arguments"}`.
+
+- Tasks, steps and routines are named, not numbered. A wrong or repeated name changes nothing; the reply lists the closest `choices`.
+- A failed call answers `400` with `{"ok": false, "error": "…"}` and saves nothing, even when only one of several names was wrong.
+- The agent deletes without asking. One call is one change, and **Undo** takes back only the last one.
+- It cannot change settings, create or edit routines, or use the timer.
+
+All functions are defined in [`src/modules/agent/agent-actions/catalog.ts`](src/modules/agent/agent-actions/catalog.ts).
+
 ## Bringing in tasks from notes
 
 ```bash
@@ -35,7 +55,7 @@ The notes are only read. Each file becomes a category (`04_Home_Maintenance.md` 
 - **Analytics**: steps and tasks finished, untouched work, focus time, waiting time and routine consistency.
 - **Settings**: timer lengths, vault folder and the hour a new routine day starts.
 
-After you tick, park, move or delete something, an **Undo** bar takes back that last change.
+After you add, rename, tick, park, move or delete something, an **Undo** bar takes back that last change.
 
 ## Scripts
 
@@ -44,16 +64,17 @@ After you tick, park, move or delete something, an **Undo** bar takes back that 
 - `npm run build` - production build
 - `npm run import -- "<folder>"` - copy notes into the backlog
 
-The app has no sign-in. Run it on your own machine; `next dev` and `next start` also listen on your local network unless you pass `-H localhost`.
+The app has no sign-in, so `npm run dev` and `npm start` accept connections from this computer only.
 
 ## Code layout
 
-Features live under `src/modules/` (`tasks/` holds the backlog, dashboard, step map and note import). Each feature's scenarios and specs are under `tests/`.
+Features live under `src/modules/` (`tasks/` holds the backlog, dashboard, step map and note import; `agent/` the agent functions; `state/` the database). Each feature's scenarios and specs are under `tests/`.
 
 ## API
 
 Write requests must send `Content-Type: application/json` (otherwise `415`).
 
+- `GET /api/agent` lists the agent functions. `POST /api/agent` runs one (see above).
 - `GET /api/state` returns the app state. `POST /api/actions` applies one action.
 - `GET /api/pomodoro/sessions` returns the logged sessions. `POST /api/pomodoro/sessions` appends one:
 

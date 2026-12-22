@@ -33,6 +33,10 @@ import  ────────────────────────
 - `next dev` and `next start` listen on `localhost` only, because there is no sign-in and the agent can delete.
 - Model runners take the function list in the common tool-calling format (name, description, JSON-schema parameters).
 
+## Route classification
+
+All routes are reachable from this computer only and have no sign-in (owner's choice). `POST /api/agent` and `POST /api/actions` can change and delete data; both require a JSON content type, which stops other websites from writing.
+
 ## Risks
 
 - A browser page cannot inspect the database directly; use the app or `GET /api/state`.

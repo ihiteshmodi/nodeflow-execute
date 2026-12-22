@@ -44,6 +44,18 @@ export function createAppStore(gateway: AppGateway) {
           return false;
         }
       }),
+    // Picks up changes made elsewhere (an agent, the notes import) without clearing what is on screen.
+    refresh: () =>
+      serial(async () => {
+        try {
+          const state = await gateway.loadState();
+          const current = store.get();
+          if (current.status === "ready" && JSON.stringify(state) === JSON.stringify(current.state)) return;
+          store.set({ status: "ready", state, error: current.status === "ready" ? current.error : null });
+        } catch {
+          // The next click or focus reports a server that cannot be reached.
+        }
+      }),
     clearError: () => store.set({ ...store.get(), error: null }),
   };
 }

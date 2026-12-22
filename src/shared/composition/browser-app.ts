@@ -10,6 +10,7 @@ import { routineDate } from "@/shared/calendar/calendar-day";
 
 const TIMER_KEY = "nodeflow.timer";
 const UNSAVED_KEY = "nodeflow.unsavedSessions";
+const REFRESH_MS = 4_000; // outside changes show within 5 seconds
 
 function readStored<T>(key: string): T | null {
   try {
@@ -57,6 +58,9 @@ export function createBrowserApp() {
     void app.load();
     const tick = window.setInterval(() => void timer.tick(), 250);
     const minute = window.setInterval(() => clock.set(Date.now()), 30_000);
+    const outside = window.setInterval(() => {
+      if (!document.hidden) void app.refresh();
+    }, REFRESH_MS);
     const refresh = () => {
       clock.set(Date.now());
       timer.restore(); // another tab may have changed the timer
@@ -67,6 +71,7 @@ export function createBrowserApp() {
       unsubscribe();
       window.clearInterval(tick);
       window.clearInterval(minute);
+      window.clearInterval(outside);
       window.removeEventListener("focus", refresh);
     };
   }
