@@ -3,6 +3,8 @@ import { completeStep, initiateStep, startGraph, type Step } from "@/modules/exe
 import { daysIdle, deferToTomorrow, resetCompletion } from "@/modules/execution/tracking/counters";
 import { pickNextPriority, pinFrog, releaseCompleted, type Candidate } from "@/modules/execution/tracking/frog-slots";
 import { parseQuickTaskInput, sweepAll } from "@/modules/execution/quick-tasks/quick-tasks";
+import { pipelineStatus } from "@/modules/execution/tracking/pipeline-status";
+import { chainGraph } from "@/modules/execution/tracking/routine-chain";
 import type { RoutineStage } from "@/modules/execution/tracking/routine-stages";
 import { type AppState, type Pipeline, type Routine } from "./app-state";
 
@@ -62,31 +64,6 @@ function findRoutine<T extends Routine["kind"]>(state: AppState, id: string, kin
 
 function replaceRoutine(state: AppState, routine: Routine): AppState {
   return { ...state, routines: state.routines.map((r) => (r.id === routine.id ? routine : r)) };
-}
-
-// Chain steps are checked off per day. Replays today's checks so unlocks reflect today only.
-function chainGraph(routine: ChainRoutine, today: string): Step[] {
-  let graph = startGraph(routine.nodes.map(({ id, title, dependsOn }) => ({ id, title, dependsOn })));
-  let pending = routine.nodes.filter((n) => n.doneOn === today).map((n) => n.id);
-  let progressed = true;
-  while (pending.length > 0 && progressed) {
-    progressed = false;
-    for (const id of pending) {
-      if (graph.find((s) => s.id === id)?.state === "ready") {
-        graph = completeStep(graph, id, today);
-        progressed = true;
-      }
-    }
-    pending = pending.filter((id) => graph.find((s) => s.id === id)?.state !== "done");
-  }
-  return graph;
-}
-
-function pipelineStatus(p: Pipeline): Candidate["status"] {
-  if (p.nodes.length > 0 && p.nodes.every((n) => n.state === "done")) return "done";
-  if (p.nodes.some((n) => n.state === "initiated")) return "initiated";
-  if (p.nodes.some((n) => n.state === "ready")) return "ready";
-  return "locked";
 }
 
 function buildSteps(inputs: StepInput[], newId: () => string) {
@@ -233,7 +210,7 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
         });
       }
 
-      const step = chainGraph(routine, today).find((s) => s.id === node.id);
+      const step = chainGraph(routine.nodes, today).find((s) => s.id === node.id);
       if (step?.state !== "ready") throw new ActionError(`Step is locked: ${node.title}`);
       return replaceRoutine(state, {
         ...routine,
