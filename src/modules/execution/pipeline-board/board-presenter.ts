@@ -25,6 +25,8 @@ export function stepView(pipeline: Pipeline, step: Step, now: number) {
         ? `Initiated - AI Agent · ${timeAgo(step.initiatedAt, now)}`
         : null,
     agentNote: step.agentNote ?? null,
+    notePath: step.notePath ?? null,
+    promptTemplate: step.promptTemplate ?? null,
   };
 }
 

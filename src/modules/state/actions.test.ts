@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyState, type AppState } from "./app-state";
-import { applyAction, type ActionContext } from "./actions";
+import { applyAction, ActionError, type Action, type ActionContext } from "./actions";
+import { buildState } from "./test-support";
 
 const TODAY = "2026-12-22"; // a Tuesday
 const ctx = (today = TODAY): ActionContext => {
@@ -253,6 +254,109 @@ describe("quick task actions", () => {
     state = applyAction(state, { type: "quick.add", text: "Place order Fri" }, shared);
     state = applyAction(state, { type: "quick.sweepAll" }, shared);
     expect(state.quickTasks.map((t) => t.checked)).toEqual([true, false]);
+  });
+});
+
+describe("editing", () => {
+  const edit = () => {
+    let state = withPipeline(emptyState());
+    const [p] = state.pipelines;
+    const [schema, ui] = p.nodes;
+    state = applyAction(state, { type: "pipeline.completeStep", pipelineId: p.id, stepId: schema.id }, ctx());
+    return { state, p, schema, ui };
+  };
+
+  it("keeps progress when steps are added and re-locks a step that gains a prerequisite", () => {
+    const { state, p, schema, ui } = edit();
+    const next = applyAction(
+      state,
+      {
+        type: "pipeline.update",
+        pipelineId: p.id,
+        title: "Build App v2",
+        steps: [
+          { id: schema.id, title: "Schema", dependsOn: [] },
+          { title: "API", dependsOn: [0], notePath: "notes/api.md" },
+          { id: ui.id, title: "UI", dependsOn: [1] },
+        ],
+      },
+      ctx(),
+    );
+
+    expect(next.pipelines[0].title).toBe("Build App v2");
+    expect(next.pipelines[0].nodes.map((n) => [n.title, n.state])).toEqual([
+      ["Schema", "done"],
+      ["API", "ready"],
+      ["UI", "locked"],
+    ]);
+    expect(next.pipelines[0].nodes[1].notePath).toBe("notes/api.md");
+  });
+
+  it("refuses to put an unfinished step in front of a finished one", () => {
+    const { state, p, schema } = edit();
+    const reorder: Action = {
+      type: "pipeline.update",
+      pipelineId: p.id,
+      title: p.title,
+      steps: [
+        { title: "Research", dependsOn: [] },
+        { id: schema.id, title: "Schema", dependsOn: [0] },
+      ],
+    };
+
+    expect(() => applyAction(state, reorder, ctx())).toThrow(/finished/);
+  });
+
+  it("will not park a pinned pipeline", () => {
+    const { state: built, p } = edit();
+    const state = applyAction(built, { type: "frog.pin", pipelineId: p.id, role: "primary" }, ctx());
+
+    expect(() => applyAction(state, { type: "pipeline.setIcebox", pipelineId: p.id, icebox: true }, ctx())).toThrow(/pinned/);
+  });
+
+  it("keeps today's checks when a routine is edited", () => {
+    let state = buildState([
+      () => ({ type: "routine.create", kind: "chain", title: "Skin", cadence: { kind: "every_day" }, steps: [{ title: "Serum", dependsOn: [] }] }),
+    ]);
+    const routine = state.routines[0];
+    if (routine.kind !== "chain") throw new Error("chain expected");
+    const [serum] = routine.nodes;
+    state = applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: serum.id }, ctx());
+    state = applyAction(
+      state,
+      {
+        type: "routine.update",
+        kind: "chain",
+        routineId: routine.id,
+        title: "Skincare",
+        cadence: { kind: "every_day" },
+        steps: [
+          { id: serum.id, title: "Serum", dependsOn: [] },
+          { title: "Cream", dependsOn: [0] },
+        ],
+      },
+      ctx(),
+    );
+
+    expect(state.routines[0]).toMatchObject({ title: "Skincare", nodes: [{ doneOn: TODAY }, { doneOn: null }] });
+  });
+
+  it.each([
+    ["no stages", 3, []],
+    ["a zero target", 0, [{ label: "a", value: 1 }]],
+    ["a zero-value stage", 3, [{ label: "a", value: 0 }]],
+  ])("rejects a staged routine with %s", (_, targetTotal, stages) => {
+    expect(() =>
+      applyAction(
+        emptyState(),
+        { type: "routine.create", kind: "stages", title: "Water", cadence: { kind: "every_day" }, targetTotal, unit: "L", stages },
+        ctx(),
+      ),
+    ).toThrow(ActionError);
+  });
+
+  it("rejects a step without a name", () => {
+    expect(() => withPipeline(emptyState(), { title: "X", steps: [{ title: "  ", dependsOn: [] }] })).toThrow(/name/);
   });
 });
 

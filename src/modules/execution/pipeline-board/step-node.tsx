@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Lock, Play } from "lucide-react";
+import { Check, Copy, FileText, Lock, Play } from "lucide-react";
 import { useState } from "react";
 import { useApp, useStore } from "@/shared/composition/app-provider";
 import type { StepView } from "./board-presenter";
@@ -21,6 +21,7 @@ export function StepNode({ pipeline, step }: { pipeline: StepOwner; step: StepVi
   const { app, ui, timer, chime } = useApp();
   const { flashStepId } = useStore(timer.store);
   const [showOutput, setShowOutput] = useState(false);
+  const [copied, setCopied] = useState(false);
   const ids = { pipelineId: pipeline.id, stepId: step.id };
   const flash = flashStepId === step.id ? "animate-pulse ring-2 ring-done" : "";
 
@@ -40,9 +41,25 @@ export function StepNode({ pipeline, step }: { pipeline: StepOwner; step: StepVi
       <div className="flex items-start gap-1.5 text-sm font-medium">
         {step.state === "done" ? <Check size={15} className="mt-0.5 shrink-0 text-done" /> : null}
         {step.state === "locked" ? <Lock size={14} className="mt-0.5 shrink-0" /> : null}
-        <span className="line-clamp-2" title={step.title}>
+        <span className="line-clamp-2 flex-1" title={step.title}>
           {step.number}. {step.title}
         </span>
+        {step.notePath && (
+          <span title={`Note: ${step.notePath}`} aria-label={`Note: ${step.notePath}`}>
+            <FileText size={14} className="mt-0.5 shrink-0 text-muted" />
+          </span>
+        )}
+        {step.promptTemplate && step.state !== "done" && (
+          <button
+            type="button"
+            className="shrink-0 cursor-pointer text-muted hover:text-ink"
+            aria-label="Copy agent prompt"
+            title={copied ? "Copied" : "Copy agent prompt"}
+            onClick={() => void navigator.clipboard.writeText(step.promptTemplate!).then(() => setCopied(true))}
+          >
+            {copied ? <Check size={14} className="mt-0.5 text-done" /> : <Copy size={14} className="mt-0.5" />}
+          </button>
+        )}
       </div>
 
       {step.state === "done" && <span className="text-xs text-done">Done</span>}

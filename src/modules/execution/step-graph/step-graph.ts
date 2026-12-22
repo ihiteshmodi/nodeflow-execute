@@ -8,6 +8,8 @@ export interface Step {
   initiatedAt?: string;
   agentNote?: string;
   doneAt?: string;
+  notePath?: string; // Obsidian note linked to the step
+  promptTemplate?: string; // prompt to hand to an AI agent
 }
 
 // Steps with no prerequisites start ready; everything else starts locked.

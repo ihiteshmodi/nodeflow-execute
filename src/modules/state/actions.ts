@@ -16,12 +16,18 @@ export interface ActionContext {
 
 export class ActionError extends Error {}
 
-type StepInput = { title: string; dependsOn: number[] };
-type ChainRoutine = Extract<Routine, { kind: "chain" }>;
-type StagesRoutine = Extract<Routine, { kind: "stages" }>;
+// `dependsOn` holds positions of earlier steps. An `id` keeps an existing step's progress through an edit.
+export type StepInput = { id?: string; title: string; dependsOn: number[]; notePath?: string; promptTemplate?: string };
+export type StageInput = { id?: string; label: string; value: number };
+type RoutineInput = { title: string; cadence: Recurrence } & (
+  | { kind: "chain"; steps: StepInput[] }
+  | { kind: "stages"; targetTotal: number; unit: string; stages: StageInput[] }
+);
 
 export type Action =
   | { type: "pipeline.create"; title: string; steps: StepInput[] }
+  | { type: "pipeline.update"; pipelineId: string; title: string; steps: StepInput[] }
+  | { type: "pipeline.setIcebox"; pipelineId: string; icebox: boolean }
   | { type: "pipeline.defer"; pipelineId: string }
   | { type: "pipeline.completeStep"; pipelineId: string; stepId: string }
   | { type: "pipeline.initiateStep"; pipelineId: string; stepId: string; agentNote?: string }
@@ -31,16 +37,8 @@ export type Action =
   | { type: "pipeline.setUpNext"; pipelineId: string; upNext: boolean }
   | { type: "frog.pin"; pipelineId: string; role: "primary" | "secondary" }
   | { type: "frog.pullNext"; role: "primary" | "secondary" }
-  | { type: "routine.create"; title: string; cadence: Recurrence; kind: "chain"; steps: StepInput[] }
-  | {
-      type: "routine.create";
-      title: string;
-      cadence: Recurrence;
-      kind: "stages";
-      targetTotal: number;
-      unit: string;
-      stages: { label: string; value: number }[];
-    }
+  | ({ type: "routine.create" } & RoutineInput)
+  | ({ type: "routine.update"; routineId: string } & RoutineInput)
   | { type: "routine.checkNode"; routineId: string; nodeId: string }
   | { type: "routine.checkStage"; routineId: string; stageId: string }
   | { type: "routine.setCadence"; routineId: string; cadence: Recurrence }
@@ -98,17 +96,83 @@ function replaceRoutine(state: AppState, routine: Routine): AppState {
   return { ...state, routines: state.routines.map((r) => (r.id === routine.id ? routine : r)) };
 }
 
-function buildSteps(inputs: StepInput[], newId: () => string) {
-  const ids = inputs.map(() => newId());
-  const nodes = inputs.map((input, index) => {
+function buildSteps(inputs: StepInput[], newId: () => string, existing: ReadonlySet<string> = new Set()) {
+  if (inputs.length === 0) throw new ActionError("Add at least one step");
+  const ids = inputs.map((input) => (input.id && existing.has(input.id) ? input.id : newId()));
+  if (new Set(ids).size !== ids.length) throw new ActionError("A step appears twice");
+
+  return inputs.map((input, index) => {
+    const title = input.title.trim();
+    if (!title) throw new ActionError(`Step ${index + 1} needs a name`);
     for (const dep of input.dependsOn) {
       if (!Number.isInteger(dep) || dep < 0 || dep >= index) {
-        throw new ActionError(`Step "${input.title}" can only depend on an earlier step`);
+        throw new ActionError(`Step "${title}" can only depend on an earlier step`);
       }
     }
-    return { id: ids[index], title: input.title, dependsOn: input.dependsOn.map((dep) => ids[dep]) };
+    return {
+      id: ids[index],
+      title,
+      dependsOn: input.dependsOn.map((dep) => ids[dep]),
+      ...(input.notePath?.trim() ? { notePath: input.notePath.trim() } : {}),
+      ...(input.promptTemplate?.trim() ? { promptTemplate: input.promptTemplate.trim() } : {}),
+    };
   });
-  return nodes;
+}
+
+function buildStages(inputs: StageInput[], newId: () => string, existing: RoutineStage[] = []): RoutineStage[] {
+  if (inputs.length === 0) throw new ActionError("Add at least one stage");
+  return inputs.map((input) => {
+    const label = input.label.trim();
+    if (!label) throw new ActionError("Every stage needs a name");
+    if (!(input.value > 0)) throw new ActionError(`Stage "${label}" needs an amount above zero`);
+    const previous = existing.find((s) => s.id === input.id);
+    return { id: previous?.id ?? newId(), label, value: input.value, checkedOn: previous?.checkedOn ?? null };
+  });
+}
+
+function buildRoutine(input: RoutineInput, id: string, newId: () => string, previous?: Routine): Routine {
+  const title = input.title.trim();
+  if (!title) throw new ActionError("Routine needs a title");
+  const base = { id, title, cadence: input.cadence };
+
+  if (input.kind === "chain") {
+    const before = previous?.kind === "chain" ? previous.nodes : [];
+    const nodes = buildSteps(input.steps, newId, new Set(before.map((n) => n.id))).map(({ id, title, dependsOn }) => ({
+      id,
+      title,
+      dependsOn,
+      doneOn: before.find((n) => n.id === id)?.doneOn ?? null,
+    }));
+    return { ...base, kind: "chain", nodes };
+  }
+
+  if (!(input.targetTotal > 0)) throw new ActionError("The daily target must be above zero");
+  const stages = buildStages(input.stages, newId, previous?.kind === "stages" ? previous.stages : []);
+  return { ...base, kind: "stages", targetTotal: input.targetTotal, unit: input.unit.trim(), stages };
+}
+
+// A pipeline with every step done loses its delay count and frees its frog slot.
+function settle(state: AppState, pipeline: Pipeline): AppState {
+  if (!pipeline.nodes.every((n) => n.state === "done")) return replacePipeline(state, pipeline);
+  const next = replacePipeline(state, resetCompletion(pipeline));
+  return { ...next, frogSlots: releaseCompleted(next.frogSlots, new Set([pipeline.id])) };
+}
+
+// Existing steps keep their progress; everything else is ready or locked according to the new links.
+function carryProgress(previous: Step[], next: Step[]): Step[] {
+  const carried = next.map((step) => {
+    const old = previous.find((s) => s.id === step.id);
+    return { ...step, state: old?.state, initiatedAt: old?.initiatedAt, agentNote: old?.agentNote, doneAt: old?.doneAt };
+  });
+  const done = new Set(carried.filter((s) => s.state === "done").map((s) => s.id));
+  return carried.map((step) => {
+    const unlocked = step.dependsOn.every((id) => done.has(id));
+    if (step.state === "done" || step.state === "initiated") {
+      if (!unlocked) throw new ActionError(`"${step.title}" is already under way, so its earlier steps must be finished`);
+      return step;
+    }
+    return { ...step, state: unlocked ? ("ready" as const) : ("locked" as const) };
+  });
 }
 
 export function applyAction(state: AppState, action: Action, ctx: ActionContext): AppState {
@@ -117,7 +181,6 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
   switch (action.type) {
     case "pipeline.create": {
       if (!action.title.trim()) throw new ActionError("Pipeline needs a title");
-      if (action.steps.length === 0) throw new ActionError("Pipeline needs at least one step");
       const pipeline: Pipeline = {
         id: ctx.newId(),
         title: action.title.trim(),
@@ -130,6 +193,24 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
         lastDeferredDate: null,
       };
       return { ...state, pipelines: [...state.pipelines, pipeline] };
+    }
+
+    case "pipeline.update": {
+      const pipeline = findPipeline(state, action.pipelineId);
+      const title = action.title.trim();
+      if (!title) throw new ActionError("Pipeline needs a title");
+      const steps = buildSteps(action.steps, ctx.newId, new Set(pipeline.nodes.map((n) => n.id)));
+      const nodes = carryProgress(pipeline.nodes, steps);
+      return settle(state, { ...pipeline, title, nodes, lastTouchedOn: today });
+    }
+
+    case "pipeline.setIcebox": {
+      const pipeline = findPipeline(state, action.pipelineId);
+      const { primaryId, secondaryIds } = state.frogSlots;
+      if (action.icebox && (primaryId === pipeline.id || secondaryIds.includes(pipeline.id))) {
+        throw new ActionError(`${pipeline.title} is pinned; only finishing it frees the slot`);
+      }
+      return replacePipeline(state, { ...pipeline, icebox: action.icebox, lastTouchedOn: today });
     }
 
     case "pipeline.defer": {
@@ -145,17 +226,7 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
       } catch (error) {
         throw new ActionError((error as Error).message);
       }
-      const finished = nodes.every((n) => n.state === "done");
-      let updated: Pipeline = { ...pipeline, nodes, lastTouchedOn: today };
-      if (finished) updated = resetCompletion(updated);
-      let next = replacePipeline(state, updated);
-      if (finished) {
-        next = {
-          ...next,
-          frogSlots: releaseCompleted(next.frogSlots, new Set([pipeline.id])),
-        };
-      }
-      return next;
+      return settle(state, { ...pipeline, nodes, lastTouchedOn: today });
     }
 
     case "pipeline.initiateStep": {
@@ -220,34 +291,13 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
     }
 
     case "routine.create": {
-      if (!action.title.trim()) throw new ActionError("Routine needs a title");
-      if (action.kind === "chain") {
-        if (action.steps.length === 0) throw new ActionError("Routine needs at least one step");
-        const routine: ChainRoutine = {
-          id: ctx.newId(),
-          title: action.title.trim(),
-          kind: "chain",
-          cadence: action.cadence,
-          nodes: buildSteps(action.steps, ctx.newId).map((n) => ({ ...n, doneOn: null })),
-        };
-        return { ...state, routines: [...state.routines, routine] };
-      }
-      const stages: RoutineStage[] = action.stages.map((s) => ({
-        id: ctx.newId(),
-        label: s.label,
-        value: s.value,
-        checkedOn: null,
-      }));
-      const routine: StagesRoutine = {
-        id: ctx.newId(),
-        title: action.title.trim(),
-        kind: "stages",
-        cadence: action.cadence,
-        targetTotal: action.targetTotal,
-        unit: action.unit,
-        stages,
-      };
+      const routine = buildRoutine(action, ctx.newId(), ctx.newId);
       return { ...state, routines: [...state.routines, routine] };
+    }
+
+    case "routine.update": {
+      const previous = findRoutine(state, action.routineId, action.kind);
+      return replaceRoutine(state, buildRoutine(action, previous.id, ctx.newId, previous));
     }
 
     case "routine.checkNode": {

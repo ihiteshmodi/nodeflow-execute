@@ -1,16 +1,22 @@
 "use client";
 
-import { Lock } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { CADENCE_LABELS, cadenceFor, presentRoutines, type CadenceKey, type RoutineView } from "./routines-presenter";
 
 export function RoutinesSection() {
+  const { ui } = useApp();
   const { state, today } = useAppView();
   const view = presentRoutines(state, today);
 
   return (
     <section aria-label="Today's Routines" className="space-y-2">
-      <h2 className="font-semibold">Today&apos;s Routines</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Today&apos;s Routines</h2>
+        <button type="button" className="btn-icon" aria-label="New routine" title="New routine" onClick={() => ui.openBuilder({ kind: "routine", id: null })}>
+          <Plus size={16} />
+        </button>
+      </div>
       {view.due.length === 0 && <p className="text-sm text-muted">No routines due today.</p>}
       {view.due.map((routine) => (
         <RoutineCard key={routine.id} routine={routine} />

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
@@ -22,9 +21,9 @@ export function PipelineBoard() {
     <section aria-label="Execution Pipelines" className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold">Execution Pipelines</h1>
-        <Link href="/pipelines?new=1" className="btn-ghost">
+        <button type="button" className="btn-ghost" onClick={() => ui.openBuilder({ kind: "pipeline", id: null })}>
           <Plus size={14} /> New Pipeline
-        </Link>
+        </button>
       </div>
 
       {readyOnly ? (
