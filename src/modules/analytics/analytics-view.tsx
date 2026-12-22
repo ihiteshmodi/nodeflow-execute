@@ -46,25 +46,18 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
 export function AnalyticsView({ report }: { report: Report }) {
   const [period, setPeriod] = useState<"days" | "weeks">("days");
   const [span, setSpan] = useState<7 | 30>(7);
-  const { delays, focus, agent, routines } = report;
+  const { untouched, focus, waiting, routines } = report;
   const rows = [...focus[period]].reverse().filter((r) => r.sessions > 0);
 
   const toggle = (on: boolean) => `pill cursor-pointer ${on ? "border-ready bg-ready/20" : "border-line text-muted"}`;
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Section title="Delay and friction">
-        <p className="text-sm">
-          Average days put off before finishing:{" "}
-          <strong className="tabular-nums">{delays.averageBeforeDone ?? "nothing finished yet"}</strong>
-        </p>
-        {delays.mostDelayed.length === 0 ? (
-          <Empty>Nothing has been put off.</Empty>
+      <Section title="Untouched work">
+        {untouched.length === 0 ? (
+          <Empty>Everything picked up was touched today.</Empty>
         ) : (
-          <>
-            <Table head={["Most delayed", "Days"]} rows={delays.mostDelayed.map((d) => [d.title, d.days])} />
-            <Table head={["Longest streak", "Delays in a row"]} rows={delays.streaks.map((d) => [d.title, d.days])} />
-          </>
+          <Table head={["Task", "Days untouched"]} rows={untouched.map((t) => [t.title, t.days])} />
         )}
       </Section>
 
@@ -80,7 +73,7 @@ export function AnalyticsView({ report }: { report: Report }) {
         {rows.length === 0 ? <Empty>No sessions in this period.</Empty> : <Table head={["When", "Sessions", "Minutes"]} rows={rows.map((r) => [r.label, r.sessions, r.minutes])} />}
         {focus.groups.length > 0 && (
           <div className="space-y-1">
-            <h3 className="text-sm text-muted">By pipeline and step (all time)</h3>
+            <h3 className="text-sm text-muted">By task and step (all time)</h3>
             {focus.groups.map((group) => (
               <details key={group.name} className="rounded-lg border border-line px-3 py-1.5 text-sm">
                 <summary className="cursor-pointer tabular-nums">
@@ -93,14 +86,14 @@ export function AnalyticsView({ report }: { report: Report }) {
         )}
       </Section>
 
-      <Section title="Agent throughput">
-        {agent.average ? (
+      <Section title="Waiting time">
+        {waiting.average ? (
           <p className="text-sm">
-            Average time from Initiated to verified: <strong className="tabular-nums">{agent.average}</strong> across {agent.verified}{" "}
-            {agent.verified === 1 ? "step" : "steps"}.
+            Average time a step waited before it was done: <strong className="tabular-nums">{waiting.average}</strong> across{" "}
+            {waiting.finished} {waiting.finished === 1 ? "step" : "steps"}.
           </p>
         ) : (
-          <Empty>No agent steps verified yet.</Empty>
+          <Empty>No waiting steps finished yet.</Empty>
         )}
       </Section>
 

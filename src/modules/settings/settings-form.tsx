@@ -89,7 +89,7 @@ export function SettingsForm({ saved }: { saved: Settings }) {
           <div key={routine.id} className="card flex items-center gap-2 p-3 text-sm">
             <span className="flex-1">{routine.title}</span>
             <CadencePill routine={{ id: routine.id, title: routine.title, cadence: cadenceKey(routine.cadence) }} />
-            <button type="button" className="btn-ghost" onClick={() => ui.openBuilder({ kind: "routine", id: routine.id })}>
+            <button type="button" className="btn-ghost" onClick={() => ui.editRoutine({ id: routine.id })}>
               Edit
             </button>
           </div>

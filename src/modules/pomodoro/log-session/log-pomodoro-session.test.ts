@@ -25,10 +25,10 @@ describe("logPomodoroSession", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("creates the log with its header, then files routines under Routine and steps under their pipeline's name", async () => {
+  it("creates the log with its header, then files routines under Routine and steps under their task's name", async () => {
     await logPomodoroSession(validBody, dir);
     await logPomodoroSession(
-      { ...validBody, itemType: "pipeline", pipelineName: "Build App", label: "Frontend UI", completed: false, notes: "" },
+      { ...validBody, itemType: "task", taskName: "Build App", label: "Frontend UI", completed: false, notes: "" },
       dir,
     );
 
@@ -49,7 +49,7 @@ describe("logPomodoroSession", () => {
     await expect(logPomodoroSession({ ...validBody, label: "   " }, dir)).rejects.toThrow(InvalidSessionError);
     await expect(logPomodoroSession({ ...validBody, plannedMinutes: 0 }, dir)).rejects.toThrow(InvalidSessionError);
     await expect(logPomodoroSession({ ...validBody, itemType: "habit" }, dir)).rejects.toThrow(InvalidSessionError);
-    await expect(logPomodoroSession({ ...validBody, itemType: "pipeline" }, dir)).rejects.toThrow(/pipelineName/);
+    await expect(logPomodoroSession({ ...validBody, itemType: "task" }, dir)).rejects.toThrow(/taskName/);
 
     await expect(readFile(path.join(dir, "pomodoro-log.md"), "utf-8")).rejects.toThrow();
   });

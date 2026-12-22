@@ -26,7 +26,25 @@ describe("fs state repository", () => {
     const repo = createFsStateRepository(file);
     const state: AppState = {
       ...emptyState(),
-      quickTasks: [{ id: "q1", title: "Pay bill", scheduledFor: null, checked: false, lastTouchedOn: "2026-12-22" }],
+      tasks: [
+        {
+          id: "t1",
+          title: "Pay bill",
+          category: "Admin",
+          details: "",
+          links: [],
+          steps: [],
+          pickedOn: null,
+          doneOn: null,
+          starred: false,
+          waiting: null,
+          createdOn: "2026-12-22",
+          lastTouchedOn: "2026-12-22",
+          scheduledFor: null,
+          repeat: null,
+          sources: [],
+        },
+      ],
     };
 
     await repo.save(state);

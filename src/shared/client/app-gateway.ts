@@ -6,7 +6,7 @@ import type { LoggedSession } from "@/modules/pomodoro/log-session/pomodoro-log-
 export interface SessionLog {
   itemType: ItemType;
   label: string;
-  pipelineName?: string;
+  taskName?: string;
   category?: string;
   plannedMinutes: number;
   elapsedSeconds: number;

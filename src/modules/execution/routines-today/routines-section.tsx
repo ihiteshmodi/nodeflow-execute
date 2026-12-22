@@ -13,7 +13,7 @@ export function RoutinesSection() {
     <section aria-label="Today's Routines" className="space-y-2">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">Today&apos;s Routines</h2>
-        <button type="button" className="btn-icon" aria-label="New routine" title="New routine" onClick={() => ui.openBuilder({ kind: "routine", id: null })}>
+        <button type="button" className="btn-icon" aria-label="New routine" title="New routine" onClick={() => ui.editRoutine({ id: null })}>
           <Plus size={16} />
         </button>
       </div>

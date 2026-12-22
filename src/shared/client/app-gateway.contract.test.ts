@@ -18,17 +18,17 @@ function gatewayContract(name: string, make: () => Promise<AppGateway>) {
   describe(`${name} gateway contract`, () => {
     it("applies an action and returns it on the next load", async () => {
       const gateway = await make();
-      const after = await gateway.act({ type: "quick.add", text: "Call bank" });
+      const after = await gateway.act({ type: "task.add", title: "Call bank", category: "Home" });
 
-      expect(after.quickTasks.at(-1)).toMatchObject({ title: "Call bank", checked: false });
-      expect((await gateway.loadState()).quickTasks).toEqual(after.quickTasks);
+      expect(after.tasks.at(-1)).toMatchObject({ title: "Call bank", pickedOn: null });
+      expect((await gateway.loadState()).tasks).toEqual(after.tasks);
     });
 
     it("rejects a domain error with its message and leaves state unchanged", async () => {
       const gateway = await make();
       const before = await gateway.loadState();
 
-      await expect(gateway.act({ type: "pipeline.defer", pipelineId: "nope" })).rejects.toThrow(/Unknown pipeline/);
+      await expect(gateway.act({ type: "task.pickUp", taskId: "nope" })).rejects.toThrow(/Unknown task/);
       expect(await gateway.loadState()).toEqual(before);
     });
 

@@ -1,35 +1,23 @@
+import type { DashboardFilter } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { createObservable } from "./observable";
 
 // Which panels are open. Shared because the top bar opens things that live on the page.
 export interface UiSnapshot {
-  readyOnly: boolean;
-  review: "queue" | { pipelineId: string; stepId: string } | null;
-  quickOpen: boolean;
-  builder: { kind: "pipeline" | "routine"; id: string | null } | null; // id null creates a new one
-  dismissedCallouts: ReadonlySet<string>;
-  attentionRequested: boolean; // scroll there once the tray is on screen
+  filter: DashboardFilter;
+  panel: { taskId: string; stepId: string | null } | null; // details of a task, or of one of its steps
+  routineEditor: { id: string | null } | null; // id null creates a new one
 }
 
-export const initialUi: UiSnapshot = {
-  readyOnly: false,
-  review: null,
-  quickOpen: false,
-  builder: null,
-  dismissedCallouts: new Set(),
-  attentionRequested: false,
-};
+export const initialUi: UiSnapshot = { filter: "all", panel: null, routineEditor: null };
 
 export function createUiStore() {
   const store = createObservable<UiSnapshot>(initialUi);
   const patch = (changes: Partial<UiSnapshot>) => store.set({ ...store.get(), ...changes });
   return {
     store,
-    setReadyOnly: (readyOnly: boolean) => patch({ readyOnly }),
-    requestAttention: (attentionRequested: boolean) => patch({ attentionRequested }),
-    openReview: (review: UiSnapshot["review"]) => patch({ review }),
-    setQuickOpen: (quickOpen: boolean) => patch({ quickOpen }),
-    openBuilder: (builder: UiSnapshot["builder"]) => patch({ builder }),
-    dismissCallout: (key: string) => patch({ dismissedCallouts: new Set([...store.get().dismissedCallouts, key]) }),
+    setFilter: (filter: DashboardFilter) => patch({ filter }),
+    openPanel: (panel: UiSnapshot["panel"]) => patch({ panel }),
+    editRoutine: (routineEditor: UiSnapshot["routineEditor"]) => patch({ routineEditor }),
   };
 }
 

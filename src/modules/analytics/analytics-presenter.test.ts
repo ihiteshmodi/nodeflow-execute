@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LoggedSession } from "@/modules/pomodoro/log-session/pomodoro-log-line";
 import type { AppState } from "@/modules/state/app-state";
-import { buildState, newPipeline } from "@/modules/state/test-support";
+import { buildState } from "@/modules/state/test-support";
 import { presentAnalytics } from "./analytics-presenter";
 
 const TODAY = "2026-12-22"; // Tuesday
@@ -16,29 +16,19 @@ const session = (date: string, category: string, label: string, minutes: number)
   completed: true,
 });
 
-describe("delay report", () => {
-  it("ranks what was put off most and averages the days lost before finishing", () => {
-    const built = buildState([newPipeline("A", "a"), newPipeline("B", "b"), newPipeline("C", "c")]);
-    const [a, b, c] = built.pipelines;
-    const done = (p: typeof a) => ({ ...p, nodes: p.nodes.map((n) => ({ ...n, state: "done" as const })) });
-    const state: AppState = {
-      ...built,
-      pipelines: [
-        { ...done(a), totalDelays: 4, longestStreak: 2 },
-        { ...done(b), totalDelays: 1, longestStreak: 1 },
-        { ...c, totalDelays: 6, longestStreak: 6, delayCount: 6 },
-      ],
-    };
+describe("untouched report", () => {
+  it("ranks picked-up tasks by how long they have been left", () => {
+    const add = (title: string) => () => ({ type: "task.add" as const, title, category: "Home" });
+    const pick = (index: number) => (s: AppState) => ({ type: "task.pickUp" as const, taskId: s.tasks[index].id });
+    const built = buildState([add("A"), add("B"), add("C"), pick(0), pick(1)]);
+    const tasks = built.tasks.map((t) => (t.title === "B" ? { ...t, lastTouchedOn: "2026-12-12" } : { ...t, lastTouchedOn: "2026-12-18" }));
 
-    const { delays } = presentAnalytics(state, [], TODAY);
+    const { untouched } = presentAnalytics({ ...built, tasks }, [], TODAY);
 
-    expect(delays.mostDelayed).toEqual([
-      { title: "C", days: 6 },
+    expect(untouched).toEqual([
+      { title: "B", days: 10 },
       { title: "A", days: 4 },
-      { title: "B", days: 1 },
     ]);
-    expect(delays.streaks[0]).toEqual({ title: "C", days: 6 });
-    expect(delays.averageBeforeDone).toBe(2.5);
   });
 });
 
@@ -73,19 +63,24 @@ describe("focus log", () => {
   });
 });
 
-describe("agent throughput", () => {
-  it("averages the time verified steps spent with an agent", () => {
-    const built = buildState([newPipeline("A", "a", "b", "c")]);
-    const [pipeline] = built.pipelines;
-    const nodes = pipeline.nodes.map((n, i) =>
+describe("waiting report", () => {
+  it("averages how long finished steps were waiting", () => {
+    const built = buildState([
+      () => ({
+        type: "tasks.import",
+        tasks: [{ title: "A", category: "Home", details: "", links: [], source: "A", steps: ["a", "b", "c"].map((title) => ({ title, details: "", links: [] })) }],
+      }),
+    ]);
+    const [task] = built.tasks;
+    const steps = task.steps.map((s, i) =>
       i < 2
-        ? { ...n, state: "done" as const, initiatedAt: "2026-12-22T09:00:00.000Z", doneAt: `2026-12-22T1${i}:00:00.000Z` }
-        : n,
+        ? { ...s, state: "done" as const, waitingSince: "2026-12-22T09:00:00.000Z", doneAt: `2026-12-22T1${i}:00:00.000Z` }
+        : s,
     );
 
-    const { agent } = presentAnalytics({ ...built, pipelines: [{ ...pipeline, nodes }] }, [], TODAY);
+    const { waiting } = presentAnalytics({ ...built, tasks: [{ ...task, steps }] }, [], TODAY);
 
-    expect(agent).toEqual({ verified: 2, average: "1h 30m" });
+    expect(waiting).toEqual({ finished: 2, average: "1h 30m" });
   });
 });
 

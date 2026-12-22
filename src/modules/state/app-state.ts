@@ -1,23 +1,6 @@
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import type { Task } from "@/modules/tasks/domain/task";
-import type { Step } from "@/modules/execution/step-graph/step-graph";
-import type { QuickTask } from "@/modules/execution/quick-tasks/quick-tasks";
-import type { FrogSlots } from "@/modules/execution/tracking/frog-slots";
 import type { RoutineStage } from "@/modules/execution/tracking/routine-stages";
-
-export interface Pipeline {
-  id: string;
-  title: string;
-  nodes: Step[];
-  upNext: boolean;
-  icebox: boolean;
-  scheduledFor: string | null;
-  lastTouchedOn: string;
-  delayCount: number;
-  lastDeferredDate: string | null;
-  totalDelays?: number; // days ever put off; survives completion
-  longestStreak?: number;
-}
 
 export interface RoutineNode {
   id: string;
@@ -46,20 +29,14 @@ export interface Settings {
 
 export interface AppState {
   tasks: Task[];
-  pipelines: Pipeline[];
   routines: Routine[];
-  quickTasks: QuickTask[];
-  frogSlots: FrogSlots;
   settings: Settings;
 }
 
 export function emptyState(): AppState {
   return {
     tasks: [],
-    pipelines: [],
     routines: [],
-    quickTasks: [],
-    frogSlots: { primaryId: null, secondaryIds: [] },
     settings: { resetHour: 0, vaultPath: "vault/Productivity", durations: { focus: 25, break: 5, quick: 2 } },
   };
 }

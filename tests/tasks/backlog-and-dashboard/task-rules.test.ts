@@ -4,6 +4,39 @@ import { world } from "../world";
 
 const id = (app: ReturnType<typeof world>, title: string) => app.task(title).id;
 
+describe("repeat rules on new tasks", () => {
+  const add = (extra: object) => {
+    const app = world();
+    app.act({ type: "task.add", title: "Water plants", category: "Home", ...extra });
+    return app.task("Water plants");
+  };
+
+  it("schedules a repeating task on its first matching day", () => {
+    expect(add({ repeat: { kind: "weekdays", days: [6] } })).toMatchObject({ scheduledFor: "2026-12-26" });
+  });
+
+  it("starts an every-other-day task on the chosen date", () => {
+    const task = add({ scheduledFor: "2026-12-23", repeat: { kind: "every_other_day", anchor: "2026-12-22" } });
+    expect(task).toMatchObject({ scheduledFor: "2026-12-23", repeat: { anchor: "2026-12-23" } });
+  });
+
+  it("lets a chosen date override a date word in the name", () => {
+    const app = world();
+    app.act({ type: "task.add", title: "Ship it Fri", category: "Home", scheduledFor: "2026-12-30" });
+    expect(app.task("Ship it")).toMatchObject({ scheduledFor: "2026-12-30" });
+  });
+
+  it.each([
+    ["Call bank tomorrow", "Call bank", "2026-12-23"],
+    ["Stretch tue", "Stretch", "2026-12-22"],
+    ["Refill printer", "Refill printer", null],
+  ])("reads '%s'", (typed, title, scheduledFor) => {
+    const app = world();
+    app.act({ type: "task.add", title: typed, category: "Home" });
+    expect(app.task(title).scheduledFor).toBe(scheduledFor);
+  });
+});
+
 describe("backlog and dashboard rules", () => {
   it("adds a task to the backlog", () => {
     const app = world();

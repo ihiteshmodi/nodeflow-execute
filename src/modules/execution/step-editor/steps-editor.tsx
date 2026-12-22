@@ -3,15 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { addStep, moveStep, removeStep, toggleDependency, updateStep, type DraftStep } from "./step-draft";
 
-export function StepsEditor({
-  steps,
-  onChange,
-  withLinks = false,
-}: {
-  steps: DraftStep[];
-  onChange: (steps: DraftStep[]) => void;
-  withLinks?: boolean; // pipeline steps can carry a note path and an agent prompt
-}) {
+export function StepsEditor({ steps, onChange }: { steps: DraftStep[]; onChange: (steps: DraftStep[]) => void }) {
   return (
     <div className="space-y-2">
       <ol className="space-y-2">
@@ -69,28 +61,6 @@ export function StepsEditor({
                 })}
                 {step.dependsOn.length === 0 && <span className="text-ready">nothing: starts straight away</span>}
               </div>
-            )}
-
-            {withLinks && (
-              <details className="pl-7" open={Boolean(step.notePath || step.promptTemplate)}>
-                <summary className="cursor-pointer text-xs text-muted">Note and agent prompt (optional)</summary>
-                <div className="mt-2 space-y-2">
-                  <input
-                    className="field"
-                    placeholder="Obsidian note path, e.g. Projects/app.md"
-                    aria-label={`Note path of step ${index + 1}`}
-                    value={step.notePath}
-                    onChange={(e) => onChange(updateStep(steps, step.key, { notePath: e.target.value }))}
-                  />
-                  <textarea
-                    className="field min-h-16"
-                    placeholder="Agent prompt template"
-                    aria-label={`Agent prompt of step ${index + 1}`}
-                    value={step.promptTemplate}
-                    onChange={(e) => onChange(updateStep(steps, step.key, { promptTemplate: e.target.value }))}
-                  />
-                </div>
-              </details>
             )}
           </li>
         ))}

@@ -31,14 +31,12 @@ describe("state service", () => {
   it("applies concurrent actions one after another so none is lost", async () => {
     const { service, repo } = makeService();
 
-    await Promise.all([
-      service.act({ type: "quick.add", text: "Call bank" }),
-      service.act({ type: "quick.add", text: "Pay rent" }),
-      service.act({ type: "quick.add", text: "Book flight" }),
-    ]);
+    await Promise.all(
+      ["Call bank", "Pay rent", "Book flight"].map((title) => service.act({ type: "task.add", title, category: "Home" })),
+    );
 
     const saved = await repo.load();
-    expect(saved.quickTasks.map((t) => t.title)).toEqual(["Call bank", "Pay rent", "Book flight"]);
+    expect(saved.tasks.map((t) => t.title)).toEqual(["Call bank", "Pay rent", "Book flight"]);
   });
 
   it("counts a routine check towards the previous day until the reset hour has passed", async () => {
@@ -65,10 +63,10 @@ describe("state service", () => {
 
   it("leaves the stored state untouched when an action is rejected", async () => {
     const { service, repo } = makeService();
-    await service.act({ type: "quick.add", text: "Call bank" });
+    await service.act({ type: "task.add", title: "Call bank", category: "Home" });
 
-    await expect(service.act({ type: "pipeline.defer", pipelineId: "missing" })).rejects.toThrow(/Unknown pipeline/);
+    await expect(service.act({ type: "task.pickUp", taskId: "missing" })).rejects.toThrow(/Unknown task/);
 
-    expect(await repo.load()).toMatchObject({ ...emptyState(), quickTasks: [{ title: "Call bank" }] });
+    expect(await repo.load()).toMatchObject({ ...emptyState(), tasks: [{ title: "Call bank" }] });
   });
 });

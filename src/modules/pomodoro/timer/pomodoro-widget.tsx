@@ -5,16 +5,20 @@ import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { presentPomodoro } from "./pomodoro-presenter";
-import { readyTargets, resolveTarget } from "./targets";
+import { freeTarget, readyTargets, resolveTarget } from "./targets";
+import type { PomodoroTarget } from "./timer";
 
 export function PomodoroWidget() {
   const { timer: controller, chime } = useApp();
   const { timer, now } = useStore(controller.store);
   const { state, ready, routineDay } = useAppView();
   const [picking, setPicking] = useState(false);
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
   const fallback = ready ? resolveTarget(state, routineDay, timer.target) : timer.target;
   const view = presentPomodoro(timer, now, fallback);
   const targets = ready ? readyTargets(state, routineDay) : [];
+  const categories = [...new Set(state.tasks.map((t) => t.category))].sort();
   const { quick } = state.settings.durations;
 
   function toggle() {
@@ -23,35 +27,62 @@ export function PomodoroWidget() {
     else controller.start();
   }
 
+  function attach(target: PomodoroTarget) {
+    controller.attach(target);
+    setPicking(false);
+  }
+
   return (
     <div className="flex items-center gap-1.5 xl:gap-3">
       <div className="min-w-0 text-right">
         <div className={`text-2xl font-semibold tabular-nums ${view.running ? "text-done" : ""}`}>{view.clock}</div>
-        <div className="max-w-24 truncate text-xs text-muted xl:max-w-52" title={view.subtitle}>
+        <button
+          type="button"
+          className="block max-w-24 cursor-pointer truncate text-xs text-muted hover:text-ink xl:max-w-52"
+          title={view.subtitle}
+          onClick={() => setPicking(true)}
+        >
           {view.subtitle}
-        </div>
+        </button>
       </div>
 
       <Popover
-        label="Attach a ready step"
+        label="Choose what to focus on"
         buttonClass="btn-icon"
         buttonContent={<ArrowLeftRight size={16} />}
         open={picking}
         onOpenChange={setPicking}
       >
-        {targets.length === 0 && <p className="px-3 py-2 text-sm text-muted">No ready steps yet.</p>}
+        <form
+          className="space-y-1.5 border-b border-line p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const target = freeTarget(name, category);
+            if (!target) return;
+            attach(target);
+            setName("");
+          }}
+        >
+          <input autoFocus className="field" placeholder="Something else: type a name" aria-label="Name of other work" value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="flex gap-1.5">
+            <select className="field" aria-label="Category (optional)" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">No category</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="btn-ghost" disabled={!name.trim()}>
+              Use
+            </button>
+          </div>
+        </form>
+        {targets.length === 0 && <p className="px-3 py-2 text-sm text-muted">No picked-up steps yet.</p>}
         {targets.map((target) => (
-          <button
-            key={target.key}
-            type="button"
-            className="popover-item"
-            onClick={() => {
-              controller.attach(target);
-              setPicking(false);
-            }}
-          >
+          <button key={target.key} type="button" className="popover-item" onClick={() => attach(target)}>
             <span>{target.label}</span>
-            <span className="text-xs text-muted">{target.pipelineName ?? "Routine"}</span>
+            <span className="text-xs text-muted">{target.taskName ?? "Routine"}</span>
           </button>
         ))}
       </Popover>

@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { TopBar } from "@/modules/dashboard/top-bar/top-bar";
-import { QuickDrawer } from "@/modules/execution/quick-tray/quick-drawer";
-import { ReviewModal } from "@/modules/execution/review/review-modal";
 import { Builders } from "@/modules/execution/routine-builder/builders";
+import { DetailsPanel } from "@/modules/tasks/task-map/details-panel";
 import { AppProvider } from "@/shared/composition/app-provider";
 import "./globals.css";
 
@@ -18,8 +17,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AppProvider>
           <TopBar />
           <main className="pt-16">{children}</main>
-          <ReviewModal />
-          <QuickDrawer />
+          <DetailsPanel />
           <Builders />
         </AppProvider>
       </body>

@@ -6,7 +6,7 @@ export interface PomodoroTarget {
   key: string;
   itemType: ItemType;
   label: string;
-  pipelineName?: string;
+  taskName?: string;
   category?: string; // for work that is not in the app
   stepId?: string;
 }
@@ -24,7 +24,7 @@ export interface TimerState {
   accumulatedMs: number;
   runningSince: number | null;
   startedAt: number | null;
-  target: PomodoroTarget | null; // what the user attached; null falls back to the Primary Frog
+  target: PomodoroTarget | null; // what the user attached; null falls back to a starred task
 }
 
 export function idleTimer(mode: TimerMode, durations: Durations, target: PomodoroTarget | null): TimerState {

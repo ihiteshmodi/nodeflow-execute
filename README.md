@@ -1,6 +1,6 @@
 # NodeFlow Execute
 
-Next.js (App Router, TypeScript) app for turning a backlog into finished work: step pipelines with AI-agent hand-offs, daily routines, a top-bar Pomodoro that logs to Obsidian, and one-off quick tasks.
+Next.js (App Router, TypeScript) app for turning a backlog into finished work: a task backlog, step maps for the tasks you picked up, daily routines, and a top-bar Pomodoro that logs to Obsidian.
 
 ## Setup
 
@@ -13,11 +13,20 @@ Open http://localhost:3000. No environment variable is needed.
 
 App data is stored in `data/state.json`. Pomodoro sessions are appended to `vault/Productivity/pomodoro-log.md`, in the same line format the companion app writes; the folder can be changed in Settings. Both `data/` and `vault/` are git-ignored.
 
+## Bringing in tasks from notes
+
+```bash
+npm run import -- "<folder of Markdown notes>"
+# Added 3 tasks to the backlog.
+```
+
+The notes are only read. Each file becomes a category (`04_Home_Maintenance.md` → "Home Maintenance"), each open `- [ ]` item a task, and its indented items steps with no order yet. Ticked items and files starting with `_` are skipped. Running it again adds only new items. A folder that does not exist prints `Folder not found: …` and changes nothing.
+
 ## Pages
 
-- **Dashboard**: up to three priority pipelines, today's routines, delayed work, agent review and the quick-task drawer.
-- **Pipelines**: search and filter pipelines, and build pipelines and routines.
-- **Analytics**: delays, focus time, agent wait time and routine consistency.
+- **Dashboard**: one box per picked-up task with its step map (the last finished step, the current one and two ahead), today's routines, due tasks and what you finished today.
+- **Backlog**: every task not picked up, by category; add tasks (with dates and repeats), or combine several into one.
+- **Analytics**: untouched work, focus time, waiting time and routine consistency.
 - **Settings**: timer lengths, vault folder and the hour a new routine day starts.
 
 ## Scripts
@@ -25,8 +34,13 @@ App data is stored in `data/state.json`. Pomodoro sessions are appended to `vaul
 - `npm run dev` - start the dev server
 - `npm test` - run the Vitest suite
 - `npm run build` - production build
+- `npm run import -- "<folder>"` - copy notes into the backlog
 
 The app has no sign-in. Run it on your own machine; `next dev` and `next start` also listen on your local network unless you pass `-H localhost`.
+
+## Code layout
+
+Features live under `src/modules/` (`tasks/` holds the backlog, dashboard, step map and note import). Each feature's scenarios and specs are under `tests/`.
 
 ## API
 
@@ -37,8 +51,8 @@ Write requests must send `Content-Type: application/json` (otherwise `415`).
 
 ```json
 {
-  "itemType": "pipeline",
-  "pipelineName": "Build App",
+  "itemType": "task",
+  "taskName": "Build App",
   "label": "Frontend UI",
   "plannedMinutes": 25,
   "elapsedSeconds": 1500,
@@ -48,5 +62,5 @@ Write requests must send `Content-Type: application/json` (otherwise `415`).
 }
 ```
 
-- `itemType`: `pipeline`, `routine_chain`, `routine_stages` or `quick_task`. The group written to the log is the `pipelineName` for pipeline steps, `Routine` for routines and `Quick Task` for quick tasks.
+- `itemType`: `task`, `routine_chain`, `routine_stages`, `quick_task` or `free`. The group written to the log is the `taskName` for task steps, `Routine` for routines, `Quick Task` for the quick timer, and for `free` work the optional `category` (`Uncategorized` if empty).
 - Responds `201` with the written line, `400` for invalid input (nothing is written), and `500` if the vault cannot be written.

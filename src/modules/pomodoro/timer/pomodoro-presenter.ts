@@ -12,7 +12,7 @@ export function presentPomodoro(timer: TimerState, now: number, fallback: Pomodo
   let subtitle: string;
   if (timer.mode === "break") subtitle = "Break";
   else if (timer.mode === "quick") subtitle = "Quick task";
-  else subtitle = target ? `Working on: ${target.label}` : "Attach a ready step to start";
+  else subtitle = target ? `Working on: ${target.label}` : "Pick a step or type a name";
 
   return {
     clock: formatClock(remainingSeconds(timer, now)),

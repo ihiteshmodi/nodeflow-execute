@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { PomodoroWidget } from "@/modules/pomodoro/timer/pomodoro-widget";
+import type { DashboardFilter } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { presentStatus } from "./status-presenter";
 
 const TABS = [
   { href: "/", label: "Dashboard" },
-  { href: "/pipelines", label: "Pipelines" },
+  { href: "/backlog", label: "Backlog" },
   { href: "/analytics", label: "Analytics" },
   { href: "/settings", label: "Settings" },
 ] as const;
@@ -18,18 +19,14 @@ export function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
   const { ui, app, timer } = useApp();
-  const { readyOnly } = useStore(ui.store);
+  const { filter } = useStore(ui.store);
   const { state, ready, today, error } = useAppView();
   const { logError, unsaved } = useStore(timer.store);
-  const pills = ready ? presentStatus(state, today) : { ready: 0, waiting: 0, delayed: 0, quick: 0 };
+  const pills = ready ? presentStatus(state, today) : { waiting: 0, untouched: 0 };
 
-  // From another page the filter is switched on; on the dashboard the pill toggles it.
-  const showReady = () => {
-    ui.setReadyOnly(pathname === "/" ? !readyOnly : true);
-    if (pathname !== "/") router.push("/");
-  };
-  const showDelayed = () => {
-    ui.requestAttention(true);
+  // Pressing the active pill shows everything again.
+  const show = (wanted: DashboardFilter) => {
+    ui.setFilter(filter === wanted && pathname === "/" ? "all" : wanted);
     if (pathname !== "/") router.push("/");
   };
 
@@ -56,23 +53,17 @@ export function TopBar() {
       <PomodoroWidget />
 
       <div className="flex items-center gap-1 xl:gap-2">
-        <button
-          type="button"
-          aria-pressed={readyOnly}
-          className={`pill cursor-pointer border-done/50 text-done ${readyOnly ? "bg-done/15" : ""}`}
-          onClick={showReady}
-        >
-          {pills.ready} Ready
-        </button>
-        <button type="button" className="pill cursor-pointer border-ready/50 text-ready" onClick={() => ui.openReview("queue")}>
-          {pills.waiting} Waiting<span className="hidden xl:inline">on Agent</span>
-        </button>
-        <button type="button" className="pill cursor-pointer border-wait/50 text-wait" onClick={showDelayed}>
-          {pills.delayed} Delayed
-        </button>
-        <button type="button" className="pill cursor-pointer border-wait/50 text-wait" onClick={() => ui.setQuickOpen(true)}>
-          ⚡ {pills.quick}<span className="hidden xl:inline">Quick</span>
-        </button>
+        {(["waiting", "untouched"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            className={`pill cursor-pointer border-wait/50 text-wait ${filter === key ? "bg-wait/15" : ""}`}
+            onClick={() => show(key)}
+          >
+            {pills[key]} {key === "waiting" ? "Waiting" : "Untouched"}
+          </button>
+        ))}
       </div>
 
       {(error || logError || unsaved.length > 0) && (

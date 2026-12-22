@@ -1,11 +1,11 @@
 import { appendPomodoroEntry } from "./obsidian-pomodoro-log";
 import { MAX_PLANNED_MINUTES } from "./session-limits";
 
-export const ITEM_TYPES = ["pipeline", "routine_chain", "routine_stages", "quick_task", "free"] as const;
+export const ITEM_TYPES = ["task", "routine_chain", "routine_stages", "quick_task", "free"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
-// Pipeline steps are filed under their pipeline's name, so time can be totalled per pipeline.
-const CATEGORY_BY_ITEM_TYPE: Record<Exclude<ItemType, "pipeline" | "free">, string> = {
+// Steps of a task are filed under the task's name, so time can be totalled per task.
+const CATEGORY_BY_ITEM_TYPE: Record<Exclude<ItemType, "task" | "free">, string> = {
   routine_chain: "Routine",
   routine_stages: "Routine",
   quick_task: "Quick Task",
@@ -38,9 +38,9 @@ export function parseSessionInput(body: unknown): ParsedSession {
   if (!label) throw new InvalidSessionError("label is required");
 
   let category: string;
-  if (itemType === "pipeline") {
-    category = typeof input.pipelineName === "string" ? input.pipelineName.trim() : "";
-    if (!category) throw new InvalidSessionError("pipelineName is required for pipeline sessions");
+  if (itemType === "task") {
+    category = typeof input.taskName === "string" ? input.taskName.trim() : "";
+    if (!category) throw new InvalidSessionError("taskName is required for task sessions");
   } else if (itemType === "free") {
     // An empty category is written as "Uncategorized".
     category = typeof input.category === "string" ? input.category.trim() : "";

@@ -3,7 +3,7 @@ import { presentPomodoro } from "./pomodoro-presenter";
 import { idleTimer, resumeTimer, type PomodoroTarget } from "./timer";
 
 const durations = { focus: 25, break: 5, quick: 2 };
-const step: PomodoroTarget = { key: "p:s", itemType: "pipeline", label: "UI", pipelineName: "Build App", stepId: "s" };
+const step: PomodoroTarget = { key: "p:s", itemType: "task", label: "UI", taskName: "Build App", stepId: "s" };
 
 describe("pomodoro view model", () => {
   it("shows the step being worked on and counts down in mm:ss", () => {
@@ -21,7 +21,7 @@ describe("pomodoro view model", () => {
   it("asks for a step when there is nothing to work on", () => {
     expect(presentPomodoro(idleTimer("focus", durations, null), 0, null)).toMatchObject({
       clock: "25:00",
-      subtitle: "Attach a ready step to start",
+      subtitle: "Pick a step or type a name",
       canStart: false,
       canQuick: true,
     });

@@ -35,15 +35,15 @@ describe("step draft", () => {
     expect(shape(removeStep(steps, steps[1].key))).toEqual(["a:", "c:0"]);
   });
 
-  it("round-trips an existing pipeline, keeping step ids and links", () => {
+  it("round-trips existing steps, keeping their ids and links", () => {
     const steps = draftFrom([
-      { id: "s1", title: "Schema", dependsOn: [], notePath: "notes/schema.md" },
-      { id: "s2", title: "UI", dependsOn: ["s1"], promptTemplate: "Build it" },
+      { id: "s1", title: "Serum", dependsOn: [] },
+      { id: "s2", title: "Cream", dependsOn: ["s1"] },
     ]);
 
     expect(toStepInputs(steps)).toEqual([
-      { id: "s1", title: "Schema", dependsOn: [], notePath: "notes/schema.md" },
-      { id: "s2", title: "UI", dependsOn: [0], promptTemplate: "Build it" },
+      { id: "s1", title: "Serum", dependsOn: [] },
+      { id: "s2", title: "Cream", dependsOn: [0] },
     ]);
   });
 });

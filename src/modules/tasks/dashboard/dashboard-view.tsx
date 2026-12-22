@@ -1,0 +1,155 @@
+"use client";
+
+import { Plus, Star, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { RoutinesSection } from "@/modules/execution/routines-today/routines-section";
+import { StepMap } from "@/modules/tasks/task-map/step-map";
+import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
+import { Popover } from "@/shared/ui/popover";
+import { pickable, presentDashboard, type TaskBoxView } from "./dashboard-presenter";
+
+export function DashboardView() {
+  const { app, ui } = useApp();
+  const { filter } = useStore(ui.store);
+  const { state, today, now } = useAppView();
+  const view = presentDashboard(state, today, now, filter);
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+      <section aria-label="Tasks in progress" className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-lg font-semibold">In progress</h1>
+          {filter !== "all" && (
+            <button type="button" className="btn-ghost" onClick={() => ui.setFilter("all")}>
+              Showing {filter} only · Show all
+            </button>
+          )}
+        </div>
+        {view.boxes.length === 0 && (
+          <p className="text-sm text-muted">
+            {filter === "all" ? "Nothing picked up yet. Pick a task from the backlog." : `Nothing is ${filter}.`}
+          </p>
+        )}
+        {view.boxes.map((box) => (
+          <TaskBox key={box.id} box={box} />
+        ))}
+        <PickUp />
+      </section>
+
+      <aside className="space-y-6">
+        <RoutinesSection />
+        {view.due.length > 0 && (
+          <section aria-label="Due now" className="space-y-2">
+            <h2 className="font-semibold">Due now</h2>
+            <ul className="space-y-1">
+              {view.due.map((task) => (
+                <li key={task.id} className="card flex items-center gap-2 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1 break-words">{task.title}</span>
+                  <button type="button" className="btn-ghost text-xs" onClick={() => void app.dispatch({ type: "task.pickUp", taskId: task.id })}>
+                    Pick up
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {view.finished.length > 0 && (
+          <section aria-label="Finished today" className="space-y-2">
+            <h2 className="font-semibold">Finished today ({view.finished.length})</h2>
+            <ul className="space-y-1">
+              {view.finished.map((task) => (
+                <li key={task.id} className="flex items-center gap-2 text-sm text-muted">
+                  <span className="min-w-0 flex-1 break-words">✓ {task.title}</span>
+                  {!task.repeats && (
+                    <button type="button" className="btn-icon" aria-label={`Reopen ${task.title}`} title="Reopen" onClick={() => void app.dispatch({ type: "task.reopen", taskId: task.id })}>
+                      <Undo2 size={14} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function TaskBox({ box }: { box: TaskBoxView }) {
+  const { app, ui } = useApp();
+
+  return (
+    <article className={`card p-4 ${box.waiting ? "border-wait shadow-[0_0_18px_rgba(245,158,11,0.2)]" : ""}`} aria-label={box.title}>
+      <header className="mb-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className={`btn-icon p-0.5 ${box.starred ? "text-done" : ""}`}
+          aria-pressed={box.starred}
+          aria-label={`Star ${box.title}`}
+          title="Top priority"
+          onClick={() => void app.dispatch({ type: "task.star", taskId: box.id, starred: !box.starred })}
+        >
+          <Star size={16} fill={box.starred ? "currentColor" : "none"} />
+        </button>
+        <h2 className="min-w-0 font-semibold break-words">
+          <button type="button" className="cursor-pointer text-left hover:underline" onClick={() => ui.openPanel({ taskId: box.id, stepId: null })}>
+            {box.title}
+          </button>
+        </h2>
+        <span className="pill border-line text-muted">{box.category}</span>
+        {box.total > 0 && (
+          <span className="text-xs text-muted tabular-nums">
+            {box.done} of {box.total} done
+          </span>
+        )}
+        {box.untouched !== null && <span className="pill border-wait/60 text-wait">untouched {box.untouched} days</span>}
+        <button type="button" className="btn-ghost ml-auto text-xs" onClick={() => void app.dispatch({ type: "task.putBack", taskId: box.id })}>
+          Put back
+        </button>
+      </header>
+      <StepMap box={box} />
+    </article>
+  );
+}
+
+function PickUp() {
+  const { app } = useApp();
+  const { state } = useAppView();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const matches = open ? pickable(state, search) : [];
+
+  return (
+    <div className="rounded-xl border border-dashed border-line p-3">
+      <Popover
+        label="Pick up a task from the backlog"
+        buttonClass="btn-ghost"
+        buttonContent={
+          <>
+            <Plus size={14} /> Pick up a task
+          </>
+        }
+        open={open}
+        onOpenChange={setOpen}
+      >
+        <input autoFocus className="field mb-1" placeholder="Search the backlog" aria-label="Search the backlog" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {matches.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nothing found.</p>}
+        {matches.map((task) => (
+          <button
+            key={task.id}
+            type="button"
+            className="popover-item"
+            onClick={() => {
+              void app.dispatch({ type: "task.pickUp", taskId: task.id });
+              setOpen(false);
+              setSearch("");
+            }}
+          >
+            <span>{task.title}</span>
+            <span className="text-xs text-muted">{task.category}</span>
+          </button>
+        ))}
+      </Popover>
+    </div>
+  );
+}

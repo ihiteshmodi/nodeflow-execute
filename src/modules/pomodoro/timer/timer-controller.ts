@@ -25,7 +25,7 @@ export interface TimerDeps {
   chime: () => void;
   storage: TimerStorage;
   durations: () => Durations;
-  // The attached step if it can still be worked on, otherwise the Primary Frog's next step.
+  // The attached step if it can still be worked on, otherwise a starred task's next step.
   resolveTarget: (chosen: PomodoroTarget | null) => PomodoroTarget | null;
 }
 
@@ -72,8 +72,8 @@ export function createPomodoroTimer(deps: TimerDeps) {
 
     const { target } = timer;
     if (!target) return { itemType: "quick_task", label: "Focus session", ...base };
-    const { itemType, label, pipelineName, category } = target;
-    return { itemType, label, ...(pipelineName ? { pipelineName } : {}), ...(category ? { category } : {}), ...base };
+    const { itemType, label, taskName, category } = target;
+    return { itemType, label, ...(taskName ? { taskName } : {}), ...(category ? { category } : {}), ...base };
   }
 
   // A rejected session is stored until a later attempt succeeds, so closing the page cannot lose it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeStep, initiateStep, startGraph, type Step } from "./step-graph";
+import { completeStep, startGraph, type Step } from "./step-graph";
 
 const NOW = "2026-12-22T09:00:00.000Z";
 
@@ -33,18 +33,5 @@ describe("completeStep", () => {
 
   it("refuses to complete a locked step", () => {
     expect(() => completeStep(startGraph(kojicSteps), "moist-body", NOW)).toThrow(/locked/);
-  });
-});
-
-describe("initiateStep", () => {
-  it("moves a ready step to initiated and records when and why", () => {
-    const steps = initiateStep(startGraph(kojicSteps), "kojic-lips", NOW, "agent started");
-    const step = steps.find((s) => s.id === "kojic-lips");
-    expect(step).toMatchObject({ state: "initiated", initiatedAt: NOW, agentNote: "agent started" });
-  });
-
-  it("keeps the step's unlocked successor locked until it is verified", () => {
-    const steps = initiateStep(startGraph(kojicSteps), "kojic-lips", NOW);
-    expect(steps.find((s) => s.id === "moist-lips")?.state).toBe("locked");
   });
 });

@@ -6,8 +6,6 @@ export interface DraftStep {
   id?: string;
   title: string;
   dependsOn: string[];
-  notePath: string;
-  promptTemplate: string;
 }
 
 let counter = 0;
@@ -15,8 +13,6 @@ const blank = (dependsOn: string[]): DraftStep => ({
   key: `new-${++counter}`,
   title: "",
   dependsOn,
-  notePath: "",
-  promptTemplate: "",
 });
 
 export const newDraft = (): DraftStep[] => [blank([])];
@@ -70,19 +66,10 @@ interface ExistingStep {
   id: string;
   title: string;
   dependsOn: string[];
-  notePath?: string;
-  promptTemplate?: string;
 }
 
 export function draftFrom(nodes: ExistingStep[]): DraftStep[] {
-  return nodes.map((n) => ({
-    key: n.id,
-    id: n.id,
-    title: n.title,
-    dependsOn: n.dependsOn,
-    notePath: n.notePath ?? "",
-    promptTemplate: n.promptTemplate ?? "",
-  }));
+  return nodes.map((n) => ({ key: n.id, id: n.id, title: n.title, dependsOn: n.dependsOn }));
 }
 
 export function toStepInputs(steps: DraftStep[]): StepInput[] {
@@ -90,7 +77,5 @@ export function toStepInputs(steps: DraftStep[]): StepInput[] {
     ...(step.id ? { id: step.id } : {}),
     title: step.title.trim(),
     dependsOn: step.dependsOn.map((key) => steps.findIndex((s) => s.key === key)).sort((a, b) => a - b),
-    ...(step.notePath.trim() ? { notePath: step.notePath.trim() } : {}),
-    ...(step.promptTemplate.trim() ? { promptTemplate: step.promptTemplate.trim() } : {}),
   }));
 }

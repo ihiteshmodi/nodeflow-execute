@@ -7,9 +7,9 @@ import { createPomodoroTimer } from "./timer-controller";
 const MINUTE = 60_000;
 const step: PomodoroTarget = {
   key: "p1:s1",
-  itemType: "pipeline",
+  itemType: "task",
   label: "Frontend UI",
-  pipelineName: "Build App",
+  taskName: "Build App",
   stepId: "s1",
 };
 
@@ -55,9 +55,9 @@ describe("pomodoro timer", () => {
 
     expect(gateway.sessions).toEqual([
       {
-        itemType: "pipeline",
+        itemType: "task",
         label: "Frontend UI",
-        pipelineName: "Build App",
+        taskName: "Build App",
         plannedMinutes: 25,
         elapsedSeconds: 1500,
         completed: true,

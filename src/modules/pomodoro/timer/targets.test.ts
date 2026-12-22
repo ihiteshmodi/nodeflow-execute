@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { buildState, newPipeline } from "@/modules/state/test-support";
+import { buildState } from "@/modules/state/test-support";
+import type { AppState } from "@/modules/state/app-state";
 import { readyTargets, resolveTarget } from "./targets";
 
 const TODAY = "2026-12-22";
 
+const task = (title: string, ...steps: string[]) => () => ({
+  type: "tasks.import" as const,
+  tasks: [{ title, category: "Home", details: "", links: [], source: title, steps: steps.map((s) => ({ title: s, details: "", links: [] })) }],
+});
+const onTask = (index: number, type: "task.pickUp") => (s: AppState) => ({ type, taskId: s.tasks[index].id });
+
 const state = buildState([
-  newPipeline("Blog", "Draft"),
-  newPipeline("Build App", "Schema", "UI"),
+  task("Blog", "Draft"),
+  task("Gym bag"),
+  task("Not picked", "Hidden"),
+  onTask(0, "task.pickUp"),
+  onTask(1, "task.pickUp"),
   () => ({
     type: "routine.create",
     kind: "chain",
@@ -14,22 +24,22 @@ const state = buildState([
     cadence: { kind: "every_day" },
     steps: [{ title: "Serum", dependsOn: [] }, { title: "Cream", dependsOn: [0] }],
   }),
-  (s) => ({ type: "frog.pin", pipelineId: s.pipelines[1].id, role: "primary" }),
+  (s) => ({ type: "task.star", taskId: s.tasks[1].id, starred: true }),
 ]);
 
 describe("pomodoro targets", () => {
-  it("offers every ready pipeline step and today's unlocked routine steps", () => {
-    expect(readyTargets(state, TODAY).map((t) => [t.label, t.pipelineName ?? t.itemType])).toEqual([
+  it("offers the next steps of picked-up tasks, starred first, and today's routine steps", () => {
+    expect(readyTargets(state, TODAY).map((t) => [t.label, t.taskName ?? t.itemType])).toEqual([
+      ["Gym bag", "Home"],
       ["Draft", "Blog"],
-      ["Schema", "Build App"],
       ["Serum", "routine_chain"],
     ]);
   });
 
-  it("preloads the Primary Frog unless another ready step is attached", () => {
-    expect(resolveTarget(state, TODAY, null)?.label).toBe("Schema");
-    const draft = readyTargets(state, TODAY)[0];
+  it("preloads a starred task unless another step is attached", () => {
+    expect(resolveTarget(state, TODAY, null)?.label).toBe("Gym bag");
+    const draft = readyTargets(state, TODAY)[1];
     expect(resolveTarget(state, TODAY, draft)?.label).toBe("Draft");
-    expect(resolveTarget(state, TODAY, { ...draft, key: "gone" })?.label).toBe("Schema");
+    expect(resolveTarget(state, TODAY, { ...draft, key: "gone" })?.label).toBe("Gym bag");
   });
 });
