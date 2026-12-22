@@ -56,6 +56,7 @@ export function createBrowserApp() {
     const minute = window.setInterval(() => clock.set(Date.now()), 30_000);
     const refresh = () => {
       clock.set(Date.now());
+      timer.restore(); // another tab may have changed the timer
       void app.load();
     };
     window.addEventListener("focus", refresh);

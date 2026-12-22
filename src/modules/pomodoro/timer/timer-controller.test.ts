@@ -158,6 +158,20 @@ describe("pomodoro timer", () => {
     expect(gateway.sessions).toHaveLength(1);
   });
 
+  it("writes a session once when two tabs are counting the same one down", async () => {
+    const storage = memoryStorage();
+    const first = setup({ storage });
+    first.timer.start();
+    const second = setup({ storage });
+    second.timer.restore();
+
+    await first.pass(25 * MINUTE);
+    await second.pass(25 * MINUTE);
+
+    expect([first.gateway.sessions.length, second.gateway.sessions.length]).toEqual([1, 0]);
+    expect(second.view().timer.mode).toBe("break");
+  });
+
   it("finishes a session that ran out while the page was closed", async () => {
     const storage = memoryStorage();
     const before = setup({ storage });

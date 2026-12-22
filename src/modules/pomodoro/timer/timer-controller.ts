@@ -126,6 +126,12 @@ export function createPomodoroTimer(deps: TimerDeps) {
       if (timer.runningSince === null) return;
       if (remainingSeconds(timer, deps.now()) > 0) return patch({});
 
+      // Another tab may have paused, reset or already finished this session.
+      const saved = deps.storage.load();
+      if (saved && (saved.startedAt !== timer.startedAt || saved.runningSince !== timer.runningSince)) {
+        return patch({ timer: saved });
+      }
+
       deps.chime();
       if (timer.mode === "focus" && timer.target?.stepId) {
         flashUntil = deps.now() + FLASH_MS;
