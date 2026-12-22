@@ -7,7 +7,11 @@ import { pipelineStatus } from "@/modules/execution/tracking/pipeline-status";
 import { chainGraph } from "@/modules/execution/tracking/routine-chain";
 import { stageProgress, type RoutineStage } from "@/modules/execution/tracking/routine-stages";
 import { MAX_PLANNED_MINUTES } from "@/modules/pomodoro/log-session/session-limits";
+import { applyTaskAction, type TaskAction } from "@/modules/tasks/domain/task-actions";
+import { ActionError } from "@/shared/errors/action-error";
 import { type AppState, type Pipeline, type Routine, type Settings } from "./app-state";
+
+export { ActionError };
 
 export interface ActionContext {
   today: string; // YYYY-MM-DD
@@ -15,8 +19,6 @@ export interface ActionContext {
   now: string; // ISO timestamp
   newId: () => string;
 }
-
-export class ActionError extends Error {}
 
 // `dependsOn` holds positions of earlier steps. An `id` keeps an existing step's progress through an edit.
 export type StepInput = { id?: string; title: string; dependsOn: number[]; notePath?: string; promptTemplate?: string };
@@ -27,6 +29,7 @@ type RoutineInput = { title: string; cadence: Recurrence } & (
 );
 
 export type Action =
+  | TaskAction
   | { type: "pipeline.create"; title: string; steps: StepInput[] }
   | { type: "pipeline.update"; pipelineId: string; title: string; steps: StepInput[] }
   | { type: "pipeline.setIcebox"; pipelineId: string; icebox: boolean }
@@ -189,6 +192,10 @@ function carryProgress(previous: Step[], next: Step[]): Step[] {
 
 export function applyAction(state: AppState, action: Action, ctx: ActionContext): AppState {
   const { today, now } = ctx;
+
+  if (action.type.startsWith("task.") || action.type.startsWith("tasks.") || action.type.startsWith("step.")) {
+    return { ...state, tasks: applyTaskAction(state.tasks, action as TaskAction, ctx) };
+  }
 
   switch (action.type) {
     case "pipeline.create": {

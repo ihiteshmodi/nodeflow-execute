@@ -1,4 +1,5 @@
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
+import type { Task } from "@/modules/tasks/domain/task";
 import type { Step } from "@/modules/execution/step-graph/step-graph";
 import type { QuickTask } from "@/modules/execution/quick-tasks/quick-tasks";
 import type { FrogSlots } from "@/modules/execution/tracking/frog-slots";
@@ -44,6 +45,7 @@ export interface Settings {
 }
 
 export interface AppState {
+  tasks: Task[];
   pipelines: Pipeline[];
   routines: Routine[];
   quickTasks: QuickTask[];
@@ -53,6 +55,7 @@ export interface AppState {
 
 export function emptyState(): AppState {
   return {
+    tasks: [],
     pipelines: [],
     routines: [],
     quickTasks: [],
