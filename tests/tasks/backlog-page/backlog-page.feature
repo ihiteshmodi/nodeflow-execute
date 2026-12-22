@@ -53,6 +53,22 @@ Feature: A calm backlog page
     And the header counts 1 task
     And the Steps view lists "Update CV"
 
+  Scenario: Only the steps on the dashboard
+    Given "Update CV" and the task "Trip" are on the dashboard, and "Call bank" is not
+    When "On Dashboard" is pressed in the Steps view
+    Then "Update CV" and every step of "Trip" are shown
+    And "Call bank" is not
+
+  Scenario: Only the tasks on the dashboard
+    Given the task "Trip" is on the dashboard and the task "Party" is not
+    When "On Dashboard" is pressed in the Tasks view
+    Then only "Trip" is listed
+
+  Scenario: A smaller task switched on by itself
+    Given "Packing" is on the dashboard and sits inside "Trip", which is not
+    When "On Dashboard" is pressed in the Tasks view
+    Then "Packing" is listed
+
   Scenario: Sort by time
     Given steps taking 30 min, 5 min and no time
     When Sort is "Time"

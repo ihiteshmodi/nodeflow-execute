@@ -25,14 +25,14 @@ export function BacklogView() {
   const { group } = useStore(ui.store);
   const [section, setSection] = useState<BacklogSection>("steps");
   const [filters, setFilters] = useState(startingFilters);
-  const { search, category, statuses, membership, taskId } = filters;
+  const { search, category, statuses, membership, taskId, onDashboard } = filters;
   const [statusOpen, setStatusOpen] = useState(false);
   const [sort, setSort] = useState<Sort>("recent");
   const [chosen, setChosen] = useState<string[]>([]);
   const [taskName, setTaskName] = useState("");
   const [folded, setFolded] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
-  const view = presentBacklog(state, today, { section, group, membership, taskId, category, search, statuses, sort });
+  const view = presentBacklog(state, today, { section, group, membership, taskId, category, search, statuses, onDashboard, sort });
   // The selection survives a change of filter; steps since finished or gone drop out of it.
   const open = presentBacklog(state, today, { section: "steps" }).groups.flatMap((g) => g.rows);
   const selected = chosen.flatMap((key) => open.filter((row) => row.key === key));
@@ -90,6 +90,15 @@ export function BacklogView() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          aria-pressed={onDashboard}
+          className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs outline-none focus-visible:border-ready ${onDashboard ? "border-done bg-done/15 font-medium text-done" : "border-line bg-bg text-ink"}`}
+          // The chosen task may not be on the dashboard, so that choice is dropped too.
+          onClick={() => narrow({ onDashboard: !onDashboard, category: null, taskId: "" })}
+        >
+          On Dashboard
+        </button>
         <select className={select} aria-label="Category" value={category ?? ""} onChange={(e) => narrow({ category: e.target.value || null })}>
           <option value="">Category: All</option>
           {view.categories.map((c) => (

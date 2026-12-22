@@ -2,6 +2,7 @@ import { daysUntouched, isDue, STALE_AFTER_DAYS } from "@/modules/tasks/domain/s
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { categoryGroup, groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
+import { onBoard } from "@/modules/tasks/domain/board";
 import type { ItemStatus, Step, Task } from "@/modules/tasks/domain/task";
 import type { AppState } from "@/modules/state/app-state";
 import { formatDay, localDate } from "@/shared/calendar/calendar-day";
@@ -118,17 +119,20 @@ function insideOf(task: Task, tasks: Task[]): Inside[] {
 }
 
 // Every step, loose or not; or the tasks built from them, each listed inside the task that holds it.
-function rows(state: AppState, section: BacklogSection, today: string): BacklogRow[] {
+function rows(state: AppState, section: BacklogSection, today: string, onDashboard = false): BacklogRow[] {
   return state.tasks.flatMap((task) => {
     const group = groupOf(task, state.extraCategories);
     const parent = parentOf(state.tasks, task.id);
+    // A task inside one that is on the dashboard is on it too, in that task's box.
+    if (onDashboard && !onBoard(task) && !(parent && onBoard(parent))) return [];
     if (section === "tasks") {
       // A step picked up on its own is stored as a one-step task, but it is not a task to the user.
       if (!isProject(task)) return [];
       const inside = insideOf(task, state.tasks);
       const names = inside.flatMap((i) => [i.title, ...(i.task?.inside.map((s) => s.title) ?? [])]);
       const row = entryRow(task, group, today);
-      const within = parent ? projectStatus(parent, state.tasks) : null;
+      const holder = parent && (!onDashboard || onBoard(parent)) ? parent : null;
+      const within = holder ? projectStatus(holder, state.tasks) : null;
       return [{ ...row, task: true, status: projectStatus(task, state.tasks), within, inside, text: [row.text, ...names].join(" ") }];
     }
     if (isLoose(task)) return [entryRow(task, group, today)];
@@ -166,6 +170,7 @@ export function presentBacklog(
     category?: string | null;
     search?: string;
     statuses?: ItemStatus[]; // none shows every status
+    onDashboard?: boolean;
     sort?: Sort;
   } = {},
 ) {
@@ -175,7 +180,7 @@ export function presentBacklog(
   const statuses = options.statuses ?? NOT_DONE;
   const membership = section === "steps" ? (options.membership ?? "all") : "all";
   const inPool = (list: BacklogRow[]) => list.filter((r) => group === "all" || r.group === group);
-  const inGroup = inPool(rows(state, section, today));
+  const inGroup = inPool(rows(state, section, today, options.onDashboard));
   const listed = withStatus(inGroup, statuses).filter(
     (r) => membership === "all" || (membership === "free" ? !r.assigned : r.assigned && (!options.taskId || r.taskId === options.taskId)),
   );

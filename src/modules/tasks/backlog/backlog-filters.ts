@@ -8,11 +8,12 @@ export interface BacklogFilters {
   statuses: ItemStatus[]; // none ticked shows every status
   membership: Membership;
   taskId: string;
+  onDashboard: boolean;
 }
 
 export const NOT_DONE: ItemStatus[] = ["open", "waiting", "blocked"];
 
-export const clearedFilters: BacklogFilters = { search: "", category: null, statuses: [], membership: "all", taskId: "" };
+export const clearedFilters: BacklogFilters = { search: "", category: null, statuses: [], membership: "all", taskId: "", onDashboard: false };
 
 export const startingFilters: BacklogFilters = { ...clearedFilters, statuses: NOT_DONE };
 

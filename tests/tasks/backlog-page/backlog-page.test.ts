@@ -102,6 +102,31 @@ describe("backlog page", () => {
     expect(titles(app)).toContain("Update CV");
   });
 
+  it("shows only the steps on the dashboard, those of its tasks included", () => {
+    const app = nested();
+    app.given("Update CV", { picked: true });
+    app.given("Call bank");
+    app.given("Party", { steps: ["Buy cake"] });
+    app.act({ type: "task.pickUp", taskId: app.task("Trip").id });
+
+    expect(titles(app, { onDashboard: true, sort: "name" })).toEqual(["Book", "Shirts", "Update CV"]);
+  });
+
+  it("shows only the tasks on the dashboard", () => {
+    const app = nested();
+    app.given("Party", { steps: ["Buy cake"] });
+    app.act({ type: "task.pickUp", taskId: app.task("Trip").id });
+
+    expect(titles(app, { section: "tasks", onDashboard: true })).toEqual(["Trip"]);
+  });
+
+  it("lists a smaller task that is on the dashboard while the one holding it is not", () => {
+    const app = nested();
+    app.act({ type: "task.pickUp", taskId: app.task("Packing").id });
+
+    expect(titles(app, { section: "tasks", onDashboard: true })).toEqual(["Packing"]);
+  });
+
   it("works out a task's status from its steps", () => {
     const app = world();
     app.given("Trip", { steps: ["A", "B"] });
