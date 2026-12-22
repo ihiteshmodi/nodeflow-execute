@@ -6,7 +6,16 @@ export type Recurrence =
   | { kind: "weekdays"; days: number[] }
   | { kind: "monthly"; dayOfMonth: number };
 
-import { daysBetween, toUtcMs, weekdayOf } from "@/shared/calendar/calendar-day";
+import { addDays, daysBetween, toUtcMs, weekdayOf } from "@/shared/calendar/calendar-day";
+
+// The first day on or after `from` that the rule matches, looking up to a year ahead.
+export function nextDueOn(rule: Recurrence, from: string): string | null {
+  for (let offset = 0; offset <= 366; offset++) {
+    const day = addDays(from, offset);
+    if (isDueOn(rule, day)) return day;
+  }
+  return null;
+}
 
 export function isDueOn(rule: Recurrence, date: string): boolean {
   switch (rule.kind) {

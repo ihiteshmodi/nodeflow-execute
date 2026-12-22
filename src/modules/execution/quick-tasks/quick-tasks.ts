@@ -1,3 +1,4 @@
+import { nextDueOn, type Recurrence } from "@/modules/execution/recurrence/recurrence";
 import { addDays, daysBetween, weekdayOf } from "@/shared/calendar/calendar-day";
 
 export interface QuickTask {
@@ -6,6 +7,8 @@ export interface QuickTask {
   scheduledFor: string | null; // YYYY-MM-DD, null means due now
   checked: boolean;
   lastTouchedOn: string;
+  repeat?: Recurrence | null;
+  clearedOn?: string | null; // the day it was last checked off
 }
 
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -40,10 +43,23 @@ export function scheduledLater(tasks: QuickTask[], today: string): QuickTask[] {
 export function isStale(task: QuickTask, today: string): boolean {
   if (task.checked) return false;
   if (task.scheduledFor && task.scheduledFor > today) return false;
-  return daysBetween(task.lastTouchedOn, today) >= STALE_AFTER_DAYS;
+  // Waiting for a scheduled day is not neglect, so the count starts from whichever is later.
+  const since = task.scheduledFor && task.scheduledFor > task.lastTouchedOn ? task.scheduledFor : task.lastTouchedOn;
+  return daysBetween(since, today) >= STALE_AFTER_DAYS;
+}
+
+// A repeating task is not finished by a check; it moves on to its next date.
+export function checkTask(task: QuickTask, today: string): QuickTask {
+  const done = { ...task, lastTouchedOn: today, clearedOn: today };
+  const next = task.repeat ? nextDueOn(task.repeat, addDays(today, 1)) : null;
+  return next ? { ...done, scheduledFor: next } : { ...done, checked: true };
+}
+
+export function clearedToday(tasks: QuickTask[], today: string): number {
+  return tasks.filter((t) => t.clearedOn === today).length;
 }
 
 export function sweepAll(tasks: QuickTask[], today: string): QuickTask[] {
   const dueIds = new Set(dueNow(tasks, today).map((t) => t.id));
-  return tasks.map((t) => (dueIds.has(t.id) ? { ...t, checked: true, lastTouchedOn: today } : t));
+  return tasks.map((t) => (dueIds.has(t.id) ? checkTask(t, today) : t));
 }

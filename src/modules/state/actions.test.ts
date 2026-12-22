@@ -161,7 +161,87 @@ describe("routine actions", () => {
   });
 });
 
+describe("frog slot actions", () => {
+  const three = () => {
+    let state = emptyState();
+    const shared = ctx();
+    for (const title of ["A", "B"]) {
+      state = applyAction(state, { type: "pipeline.create", title, steps: [{ title: "s", dependsOn: [] }] }, shared);
+    }
+    return state;
+  };
+
+  it("refuses to pin the same pipeline twice or a finished one", () => {
+    let state = three();
+    const [a, b] = state.pipelines;
+    state = applyAction(state, { type: "frog.pin", pipelineId: a.id, role: "primary" }, ctx());
+    expect(() => applyAction(state, { type: "frog.pin", pipelineId: a.id, role: "secondary" }, ctx())).toThrow(/already/);
+
+    state = applyAction(state, { type: "pipeline.completeStep", pipelineId: b.id, stepId: b.nodes[0].id }, ctx());
+    expect(() => applyAction(state, { type: "frog.pin", pipelineId: b.id, role: "secondary" }, ctx())).toThrow(/finished/);
+  });
+
+  it("never pulls a parked pipeline", () => {
+    const state = three();
+    const parked = { ...state, pipelines: state.pipelines.map((p) => ({ ...p, icebox: true })) };
+    expect(() => applyAction(parked, { type: "frog.pullNext", role: "primary" }, ctx())).toThrow(/No ready priority/);
+  });
+});
+
+describe("step notes and rescheduling", () => {
+  it("saves the agent note on a step", () => {
+    let state = withPipeline(emptyState());
+    const [p] = state.pipelines;
+    state = applyAction(state, { type: "pipeline.noteStep", pipelineId: p.id, stepId: p.nodes[0].id, agentNote: "Migrations verified" }, ctx());
+    expect(state.pipelines[0].nodes[0].agentNote).toBe("Migrations verified");
+  });
+
+  it("rescheduling clears the delay and parks the pipeline until that day", () => {
+    let state = withPipeline(emptyState());
+    const id = state.pipelines[0].id;
+    state = applyAction(state, { type: "pipeline.defer", pipelineId: id }, ctx());
+    state = applyAction(state, { type: "pipeline.schedule", pipelineId: id, scheduledFor: "2026-12-28" }, ctx());
+    expect(state.pipelines[0]).toMatchObject({ delayCount: 0, lastDeferredDate: null, scheduledFor: "2026-12-28" });
+  });
+});
+
+describe("routine cadence", () => {
+  it("changes a routine's cadence", () => {
+    let state = applyAction(
+      emptyState(),
+      { type: "routine.create", kind: "chain", title: "Skincare", cadence: { kind: "every_day" }, steps: [{ title: "Serum", dependsOn: [] }] },
+      ctx(),
+    );
+    state = applyAction(state, { type: "routine.setCadence", routineId: state.routines[0].id, cadence: { kind: "weekdays", days: [1, 3, 5] } }, ctx());
+    expect(state.routines[0].cadence).toEqual({ kind: "weekdays", days: [1, 3, 5] });
+  });
+});
+
 describe("quick task actions", () => {
+  it("schedules a repeating task on its first matching day", () => {
+    const state = applyAction(
+      emptyState(),
+      { type: "quick.add", text: "Water plants", repeat: { kind: "weekdays", days: [6] } },
+      ctx(),
+    );
+    expect(state.quickTasks[0]).toMatchObject({ scheduledFor: "2026-12-26", repeat: { kind: "weekdays", days: [6] } });
+  });
+
+  it("lets a chosen date override a date word in the text", () => {
+    const state = applyAction(emptyState(), { type: "quick.add", text: "Ship it Fri", scheduledFor: "2026-12-30" }, ctx());
+    expect(state.quickTasks[0]).toMatchObject({ title: "Ship it", scheduledFor: "2026-12-30" });
+  });
+
+  it("drops a task, or promotes it to a one-step pipeline", () => {
+    const shared = ctx();
+    let state = applyAction(emptyState(), { type: "quick.add", text: "Call bank" }, shared);
+    state = applyAction(state, { type: "quick.add", text: "Plan trip" }, shared);
+    state = applyAction(state, { type: "quick.drop", quickTaskId: state.quickTasks[0].id }, shared);
+    state = applyAction(state, { type: "quick.promote", quickTaskId: state.quickTasks[0].id }, shared);
+
+    expect(state.quickTasks).toEqual([]);
+    expect(state.pipelines).toMatchObject([{ title: "Plan trip", nodes: [{ title: "Plan trip", state: "ready" }] }]);
+  });
   it("adds a quick task with a trailing date word parsed as its schedule", () => {
     const state = applyAction(emptyState(), { type: "quick.add", text: "Place order Fri" }, ctx());
     expect(state.quickTasks[0]).toMatchObject({ title: "Place order", scheduledFor: "2026-12-25", checked: false });

@@ -1,8 +1,8 @@
-import { isDueOn, type Recurrence } from "@/modules/execution/recurrence/recurrence";
+import { isDueOn, nextDueOn, type Recurrence } from "@/modules/execution/recurrence/recurrence";
 import { completeStep, initiateStep, startGraph, type Step } from "@/modules/execution/step-graph/step-graph";
 import { daysIdle, deferToTomorrow, resetCompletion } from "@/modules/execution/tracking/counters";
 import { pickNextPriority, pinFrog, releaseCompleted, type Candidate } from "@/modules/execution/tracking/frog-slots";
-import { parseQuickTaskInput, sweepAll } from "@/modules/execution/quick-tasks/quick-tasks";
+import { checkTask, parseQuickTaskInput, sweepAll } from "@/modules/execution/quick-tasks/quick-tasks";
 import { pipelineStatus } from "@/modules/execution/tracking/pipeline-status";
 import { chainGraph } from "@/modules/execution/tracking/routine-chain";
 import type { RoutineStage } from "@/modules/execution/tracking/routine-stages";
@@ -26,6 +26,8 @@ export type Action =
   | { type: "pipeline.completeStep"; pipelineId: string; stepId: string }
   | { type: "pipeline.initiateStep"; pipelineId: string; stepId: string; agentNote?: string }
   | { type: "pipeline.resetDelay"; pipelineId: string }
+  | { type: "pipeline.schedule"; pipelineId: string; scheduledFor: string | null }
+  | { type: "pipeline.noteStep"; pipelineId: string; stepId: string; agentNote: string }
   | { type: "pipeline.setUpNext"; pipelineId: string; upNext: boolean }
   | { type: "frog.pin"; pipelineId: string; role: "primary" | "secondary" }
   | { type: "frog.pullNext"; role: "primary" | "secondary" }
@@ -41,9 +43,39 @@ export type Action =
     }
   | { type: "routine.checkNode"; routineId: string; nodeId: string }
   | { type: "routine.checkStage"; routineId: string; stageId: string }
-  | { type: "quick.add"; text: string }
+  | { type: "routine.setCadence"; routineId: string; cadence: Recurrence }
+  | { type: "quick.add"; text: string; scheduledFor?: string | null; repeat?: Recurrence | null }
   | { type: "quick.check"; quickTaskId: string }
+  | { type: "quick.drop"; quickTaskId: string }
+  | { type: "quick.promote"; quickTaskId: string }
   | { type: "quick.sweepAll" };
+
+function findQuickTask(state: AppState, id: string) {
+  const task = state.quickTasks.find((t) => t.id === id);
+  if (!task) throw new ActionError(`Unknown quick task: ${id}`);
+  return task;
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function requireDay(value: string | null | undefined) {
+  if (value && !ISO_DAY.test(value)) throw new ActionError(`Not a date: ${value}`);
+}
+
+// Pinning rules that the slot limits alone do not cover.
+function pin(state: AppState, pipelineId: string, role: "primary" | "secondary"): AppState {
+  const pipeline = findPipeline(state, pipelineId);
+  const { primaryId, secondaryIds } = state.frogSlots;
+  if (primaryId === pipelineId || secondaryIds.includes(pipelineId)) {
+    throw new ActionError(`${pipeline.title} is already pinned`);
+  }
+  if (pipelineStatus(pipeline) === "done") throw new ActionError(`${pipeline.title} is already finished`);
+  try {
+    return { ...state, frogSlots: pinFrog(state.frogSlots, pipelineId, role) };
+  } catch (error) {
+    throw new ActionError((error as Error).message);
+  }
+}
 
 function findPipeline(state: AppState, id: string): Pipeline {
   const pipeline = state.pipelines.find((p) => p.id === id);
@@ -142,26 +174,49 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
       return replacePipeline(state, { ...pipeline, delayCount: 0, lastDeferredDate: null });
     }
 
+    case "pipeline.schedule": {
+      const pipeline = findPipeline(state, action.pipelineId);
+      requireDay(action.scheduledFor);
+      return replacePipeline(state, {
+        ...pipeline,
+        scheduledFor: action.scheduledFor,
+        delayCount: 0,
+        lastDeferredDate: null,
+        lastTouchedOn: today,
+      });
+    }
+
+    case "pipeline.noteStep": {
+      const pipeline = findPipeline(state, action.pipelineId);
+      if (!pipeline.nodes.some((n) => n.id === action.stepId)) throw new ActionError(`Unknown step: ${action.stepId}`);
+      const agentNote = action.agentNote.trim() || undefined;
+      return replacePipeline(state, {
+        ...pipeline,
+        nodes: pipeline.nodes.map((n) => (n.id === action.stepId ? { ...n, agentNote } : n)),
+        lastTouchedOn: today,
+      });
+    }
+
     case "pipeline.setUpNext": {
       const pipeline = findPipeline(state, action.pipelineId);
       return replacePipeline(state, { ...pipeline, upNext: action.upNext });
     }
 
-    case "frog.pin": {
-      findPipeline(state, action.pipelineId);
-      return { ...state, frogSlots: pinFrog(state.frogSlots, action.pipelineId, action.role) };
-    }
+    case "frog.pin":
+      return pin(state, action.pipelineId, action.role);
 
     case "frog.pullNext": {
-      const candidates: Candidate[] = state.pipelines.map((p) => ({
-        id: p.id,
-        upNext: p.upNext,
-        status: pipelineStatus(p),
-        daysIdle: daysIdle({ lastTouchedOn: p.lastTouchedOn, icebox: p.icebox, scheduledFor: p.scheduledFor }, today),
-      }));
+      const candidates: Candidate[] = state.pipelines
+        .filter((p) => !p.icebox)
+        .map((p) => ({
+          id: p.id,
+          upNext: p.upNext,
+          status: pipelineStatus(p),
+          daysIdle: daysIdle({ lastTouchedOn: p.lastTouchedOn, icebox: p.icebox, scheduledFor: p.scheduledFor }, today),
+        }));
       const [nextId] = pickNextPriority(candidates, state.frogSlots);
       if (!nextId) throw new ActionError("No ready priority to pull");
-      return { ...state, frogSlots: pinFrog(state.frogSlots, nextId, action.role) };
+      return pin(state, nextId, action.role);
     }
 
     case "routine.create": {
@@ -229,24 +284,47 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
       });
     }
 
+    case "routine.setCadence": {
+      const routine = state.routines.find((r) => r.id === action.routineId);
+      if (!routine) throw new ActionError(`Unknown routine: ${action.routineId}`);
+      return replaceRoutine(state, { ...routine, cadence: action.cadence });
+    }
+
     case "quick.add": {
-      const { title, scheduledFor } = parseQuickTaskInput(action.text, today);
-      if (!title) throw new ActionError("Quick task needs a title");
-      return {
-        ...state,
-        quickTasks: [...state.quickTasks, { id: ctx.newId(), title, scheduledFor, checked: false, lastTouchedOn: today }],
-      };
+      const parsed = parseQuickTaskInput(action.text, today);
+      if (!parsed.title) throw new ActionError("Quick task needs a title");
+      requireDay(action.scheduledFor);
+      const repeat = action.repeat ?? null;
+      let scheduledFor = action.scheduledFor ?? parsed.scheduledFor;
+      if (repeat) {
+        scheduledFor = nextDueOn(repeat, scheduledFor ?? today);
+        if (!scheduledFor) throw new ActionError("That repeat rule never comes due");
+      }
+      const task = { id: ctx.newId(), title: parsed.title, scheduledFor, repeat, checked: false, lastTouchedOn: today };
+      return { ...state, quickTasks: [...state.quickTasks, task] };
     }
 
     case "quick.check": {
-      const task = state.quickTasks.find((t) => t.id === action.quickTaskId);
-      if (!task) throw new ActionError(`Unknown quick task: ${action.quickTaskId}`);
+      const task = findQuickTask(state, action.quickTaskId);
       return {
         ...state,
-        quickTasks: state.quickTasks.map((t) =>
-          t.id === task.id ? { ...t, checked: true, lastTouchedOn: today } : t,
-        ),
+        quickTasks: state.quickTasks.map((t) => (t.id === task.id ? checkTask(t, today) : t)),
       };
+    }
+
+    case "quick.drop": {
+      const task = findQuickTask(state, action.quickTaskId);
+      return { ...state, quickTasks: state.quickTasks.filter((t) => t.id !== task.id) };
+    }
+
+    case "quick.promote": {
+      const task = findQuickTask(state, action.quickTaskId);
+      const promoted = applyAction(
+        state,
+        { type: "pipeline.create", title: task.title, steps: [{ title: task.title, dependsOn: [] }] },
+        ctx,
+      );
+      return { ...promoted, quickTasks: promoted.quickTasks.filter((t) => t.id !== task.id) };
     }
 
     case "quick.sweepAll":
