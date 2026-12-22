@@ -68,6 +68,12 @@ export function describe(before: AppState, after: AppState, action: Action): str
       const moved = task?.category === category ? null : `Moved "${task?.title}" to the category "${category}"`;
       return renamed(task?.title, action.title) ?? moved ?? `Edited "${task?.title}"`;
     }
+    case "task.addComment":
+      return `Commented on "${step?.title ?? task?.title}"`;
+    case "task.editComment":
+      return `Edited a comment on "${task?.title}"`;
+    case "task.deleteComment":
+      return `Deleted a comment on "${task?.title}"`;
     case "task.pickUp":
       return `Picked up "${task?.title}"`;
     case "task.star":

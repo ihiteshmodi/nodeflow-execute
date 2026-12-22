@@ -1,4 +1,5 @@
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
+import type { Comment } from "./comments";
 import type { Group } from "./groups";
 
 export type StepState = "locked" | "ready" | "waiting" | "blocked" | "done";
@@ -20,6 +21,7 @@ export interface Step {
   note?: string; // what it is waiting for, or why it is blocked
   waitingSince?: string; // ISO; kept after it is done, for the waiting report
   doneAt?: string;
+  comments?: Comment[];
 }
 
 export interface Task {
@@ -30,6 +32,7 @@ export interface Task {
   section?: string;
   details: string;
   links: string[];
+  comments?: Comment[]; // on the task itself, or on a loose step
   steps: Step[];
   pickedOn: string | null; // null means it is in the backlog
   doneOn: string | null;

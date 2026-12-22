@@ -108,10 +108,16 @@ Feature: Backlog and dashboard
     When another task is picked up
     Then it is shown last
 
-  Scenario: A starred box can still be moved
+  Scenario: Starred boxes stay above the others
     Given "Update CV" is starred
     When "Gym bag" is moved above it
-    Then "Gym bag" is shown first
+    Then it is refused
+    And "Update CV" is still shown first
+
+  Scenario: Starred boxes can be ordered among themselves
+    Given "Gym bag" and "Update CV" are starred
+    When "Gym bag" is moved above "Update CV"
+    Then "Gym bag" is shown first, then "Update CV"
 
   Scenario: No more than three stars
     Given three tasks are starred

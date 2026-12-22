@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Clock, FileText, Lock, Play, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Clock, FileText, Lock, MessageSquare, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { formatMinutes } from "@/modules/tasks/domain/minutes";
 import { sessionGroup } from "@/modules/tasks/domain/task";
@@ -234,6 +234,12 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
             {node.title}
           </span>
           {node.hasDetails && <FileText size={13} className="mt-0.5 shrink-0 text-muted" />}
+          {node.comments > 0 && (
+            <span className="mt-0.5 flex shrink-0 items-center gap-0.5 text-xs text-muted" title={`${node.comments} ${node.comments === 1 ? "comment" : "comments"}`}>
+              <MessageSquare size={12} />
+              {node.comments}
+            </span>
+          )}
         </button>
 
         {inner && (

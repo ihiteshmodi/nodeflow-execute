@@ -2,10 +2,16 @@
 
 import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical } from "lucide-react";
 
-export function OrderToggle({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) {
+export function OrderToggle({ on, label, text, onToggle }: { on: boolean; label: string; text?: string; onToggle: () => void }) {
   return (
-    <button type="button" className={on ? "btn-done py-1 text-xs" : "btn-icon"} aria-pressed={on} aria-label={label} title="Change order" onClick={onToggle}>
-      {on ? "Done" : <ArrowUpDown size={16} />}
+    <button type="button" className={on ? "btn-done py-1 text-xs" : text ? "btn-ghost py-1 text-xs" : "btn-icon"} aria-pressed={on} aria-label={label} title="Change order" onClick={onToggle}>
+      {on ? (
+        "Done"
+      ) : (
+        <>
+          <ArrowUpDown size={text ? 12 : 16} /> {text}
+        </>
+      )}
     </button>
   );
 }
@@ -19,7 +25,7 @@ export function OrderList({
 }: {
   kind: string; // keeps a row of one list from being dropped on another
   label: string;
-  items: { id: string; title: string; note?: string }[];
+  items: { id: string; title: string; note?: string; section?: string }[]; // rows only trade places within a section
   onSwap: (id: string, withId: string) => void;
 }) {
   const dragType = `application/x-nodeflow-${kind}`;
@@ -42,14 +48,14 @@ export function OrderList({
           <GripVertical size={14} className="shrink-0 text-muted" />
           <span className="min-w-0 flex-1 break-words">{item.title}</span>
           {item.note && <span className="text-xs text-muted">{item.note}</span>}
-          <button type="button" className="btn-icon p-1" aria-label={`Move ${item.title} up`} disabled={i === 0} onClick={() => onSwap(item.id, items[i - 1].id)}>
+          <button type="button" className="btn-icon p-1" aria-label={`Move ${item.title} up`} disabled={i === 0 || items[i - 1].section !== item.section} onClick={() => onSwap(item.id, items[i - 1].id)}>
             <ArrowUp size={14} />
           </button>
           <button
             type="button"
             className="btn-icon p-1"
             aria-label={`Move ${item.title} down`}
-            disabled={i === items.length - 1}
+            disabled={i === items.length - 1 || items[i + 1].section !== item.section}
             onClick={() => onSwap(item.id, items[i + 1].id)}
           >
             <ArrowDown size={14} />

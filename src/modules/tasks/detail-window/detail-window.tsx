@@ -4,6 +4,7 @@ import { Maximize2, Minimize2, X } from "lucide-react";
 import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Modal } from "@/shared/ui/modal";
+import { Comments } from "./comments";
 import { DetailsColumn } from "./details-column";
 import { GrowingText } from "./growing-text";
 import { AddAround, Links } from "./parts";
@@ -92,6 +93,7 @@ function Body({ view }: { view: WindowView }) {
         />
         {mode === "task" ? <StepList view={view} /> : <AddAround view={view} />}
         <Links links={values.links} onSave={(next) => commit({ links: next })} />
+        <Comments comments={view.comments} taskId={taskId} stepId={target ?? (mode === "single" ? view.stepId : null)} />
       </div>
       <DetailsColumn
         view={view}

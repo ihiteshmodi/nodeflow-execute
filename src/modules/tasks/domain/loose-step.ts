@@ -1,3 +1,4 @@
+import { joinComments, withComments } from "./comments";
 import type { Step, Task } from "./task";
 
 export const isLoose = (task: Task) => task.steps.length === 0;
@@ -11,13 +12,18 @@ export const blankStep = (id: string, title: string, details = "", links: string
   state: "ready",
 });
 
-// A loose step that becomes part of a task: the entry gets one step, and its notes go with that step.
+// A loose step that becomes part of a task: the entry gets one step, and its notes and comments go with that step.
 export function withOwnStep(task: Task, stepId: string, doneAt?: string): Task {
-  let step: Step = { ...blankStep(stepId, task.title, task.details, task.links), category: task.category, ...(task.minutes && { minutes: task.minutes }) };
+  let step: Step = {
+    ...blankStep(stepId, task.title, task.details, task.links),
+    category: task.category,
+    ...(task.minutes && { minutes: task.minutes }),
+    ...withComments(task.comments ?? []),
+  };
   if (task.doneOn) step = { ...step, state: "done", doneAt };
   else if (task.blocked) step = { ...step, state: "blocked", note: task.blocked.note };
   else if (task.waiting) step = { ...step, state: "waiting", note: task.waiting.note, waitingSince: task.waiting.since };
-  return { ...task, steps: [step], details: "", links: [], waiting: null, blocked: undefined };
+  return { ...task, steps: [step], details: "", links: [], comments: undefined, waiting: null, blocked: undefined };
 }
 
 // The waiting or blocked state of a step, as a loose step keeps it.
@@ -40,6 +46,7 @@ export function asLoose(task: Task): Task {
     ...task,
     ...stuckFields(step),
     ...mergedNotes(task, step),
+    comments: task.comments || step.comments ? joinComments(task.comments, step.comments) : undefined,
     steps: [],
     minutes: step.minutes,
   };

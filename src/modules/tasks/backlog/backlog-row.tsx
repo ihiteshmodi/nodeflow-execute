@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ChevronDown, ChevronRight, MessageSquare, MoreHorizontal } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { GROUP_LABELS, type Group } from "@/modules/tasks/domain/groups";
 import { STATUS_LABELS, STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
@@ -71,6 +71,12 @@ export function Row({
           {row.when && <span className={`pill ${row.due ? "border-wait/60 text-wait" : "border-line text-muted"}`}>{row.when}</span>}
           {row.repeats && <span className="text-xs text-muted">repeats</span>}
           {row.idle !== null && <span className="pill border-wait/60 text-wait">Idle {row.idle}d</span>}
+          {row.comments > 0 && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted" title={`${row.comments} ${row.comments === 1 ? "comment" : "comments"}`}>
+              <MessageSquare size={12} />
+              {row.comments}
+            </span>
+          )}
           {row.reason && !done && (
             <span className={`max-w-56 truncate text-xs ${row.status === "blocked" ? "text-alert" : "text-wait"}`} title={row.reason}>
               {row.reason}

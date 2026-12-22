@@ -26,6 +26,8 @@ const idleDays = (task: Task, today: string) => {
   return days >= STALE_AFTER_DAYS ? days : null;
 };
 
+const said = (entry: { comments?: { text: string }[] }) => entry.comments?.map((c) => c.text) ?? [];
+
 // One line of either section. `stepId` is set for a step that is part of a task.
 function entryRow(task: Task, group: Group, today: string) {
   return {
@@ -50,8 +52,9 @@ function entryRow(task: Task, group: Group, today: string) {
     repeats: task.repeat !== null,
     doneOn: task.doneOn ? formatDay(task.doneOn) : null,
     minutes: task.minutes ?? null,
+    comments: task.comments?.length ?? 0,
     inside: [] as Inside[],
-    text: [task.title, task.details, task.section ?? "", ...task.steps.map((s) => s.title)].join(" "),
+    text: [task.title, task.details, task.section ?? "", ...said(task), ...task.steps.flatMap((s) => [s.title, ...said(s)])].join(" "),
     touched: `${task.lastTouchedOn} ${task.createdOn}`,
   };
 }
@@ -79,7 +82,8 @@ function stepRow(task: Task, step: Step, group: Group, path: string, today: stri
     repeats: false,
     doneOn: step.doneAt ? formatDay(localDate(new Date(step.doneAt))) : null,
     minutes: step.minutes ?? null,
-    text: [step.title, step.details, path, task.section ?? ""].join(" "),
+    comments: (step.comments?.length ?? 0) + (assigned ? 0 : (task.comments?.length ?? 0)),
+    text: [step.title, step.details, path, task.section ?? "", ...said(step)].join(" "),
   };
 }
 

@@ -6,6 +6,7 @@ import { categoryGroup, type Group } from "./groups";
 import { arrange, boardOrder, onBoard } from "./board";
 import { holdsTasks, isCard, parentOf, requireNesting } from "./nesting";
 import { asLoose, blankStep, isLoose, stuckFields, withOwnStep } from "./loose-step";
+import { joinComments, withComments, type Comment } from "./comments";
 import * as graph from "./step-graph";
 import type { ItemStatus, Step, Task } from "./task";
 
@@ -30,6 +31,10 @@ export type TaskAction =
   | ({ type: "task.update"; title: string; category: string; details: string; links: string[] } & OnTask)
   | ({ type: "task.schedule"; scheduledFor: string | null; repeat: Recurrence | null } & OnTask)
   | ({ type: "task.delete" } & OnTask)
+  // `stepId` is null for a comment on the task itself, or on a loose step.
+  | ({ type: "task.addComment"; stepId: string | null; text: string } & OnTask)
+  | ({ type: "task.editComment"; commentId: string; text: string } & OnTask)
+  | ({ type: "task.deleteComment"; commentId: string } & OnTask)
   | ({ type: "task.pickUp" } & OnTask)
   | ({ type: "task.putBack" } & OnTask)
   | ({ type: "task.finish" } & OnTask)
@@ -165,6 +170,7 @@ function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>,
     if (isCard(found)) requireNesting(tasks.filter((t) => t.id !== source.id), target, find(tasks, found.subtaskId!));
     step = { ...found, category: found.category ?? source.category };
     remaining = graph.deleteStep(source.steps, found.id);
+    if (!remaining.length) step = { ...step, ...withComments(joinComments(source.comments, found.comments)) };
   }
 
   const steps = add(step);
@@ -186,6 +192,8 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
     minutes: step.minutes,
     details: step.details,
     links: step.links,
+    // When the task goes with its last step, what was said about the task goes along.
+    ...withComments(joinComments(remaining.length ? undefined : source.comments, step.comments)),
     doneOn: step.state === "done" ? ctx.today : null,
     ...stuckFields(step),
     sources: remaining.length ? [] : source.sources,
@@ -234,10 +242,12 @@ function setGroup(tasks: Task[], ids: string[], group: Group | null, extraCatego
 
 // Trades the places of two boxes in progress.
 function swapBoxes(tasks: Task[], taskId: string, withId: string): Task[] {
-  for (const id of [taskId, withId]) {
+  const [first, second] = [taskId, withId].map((id) => {
     const task = find(tasks, id);
     if (!onBoard(task)) throw new ActionError(`Pick up "${task.title}" first`);
-  }
+    return task;
+  });
+  if (first.starred !== second.starred) throw new ActionError("Starred tasks stay above the others");
   const order = boardOrder(tasks).map((t) => t.id);
   return arrange(
     tasks,
@@ -314,6 +324,24 @@ function setStatus(tasks: Task[], action: Extract<TaskAction, { type: "tasks.set
   return replace(tasks, { ...task, waiting, blocked: status === "blocked" ? { note } : undefined, lastTouchedOn: ctx.today });
 }
 
+const commentText = (value: string) => {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) throw new ActionError("A comment needs some words");
+  return text;
+};
+
+// Changes the list that holds a comment, on the task or on one of its steps.
+function rewriteComment(task: Task, commentId: string, change: (comments: Comment[]) => Comment[]): Partial<Task> {
+  const holds = (entry: { comments?: Comment[] }) => entry.comments?.some((c) => c.id === commentId) ?? false;
+  if (!holds(task) && !task.steps.some(holds)) throw new ActionError("That comment is gone");
+  const changed = <T extends { comments?: Comment[] }>(entry: T): T => {
+    if (!holds(entry)) return entry;
+    const comments = change(entry.comments!);
+    return { ...entry, comments: comments.length ? comments : undefined };
+  };
+  return { comments: changed(task).comments, steps: task.steps.map(changed) };
+}
+
 function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task[], ctx: TaskContext): Task {
   const { today, now } = ctx;
   const touched = (changes: Partial<Task>): Task => ({ ...task, ...changes, lastTouchedOn: today });
@@ -324,6 +352,18 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
   };
 
   switch (action.type) {
+    case "task.addComment": {
+      const comment = { id: ctx.newId(), text: commentText(action.text), at: now };
+      if (action.stepId === null) return touched({ comments: [...(task.comments ?? []), comment] });
+      graph.requireStep(task.steps, action.stepId);
+      return touched({ steps: task.steps.map((s) => (s.id === action.stepId ? { ...s, comments: [...(s.comments ?? []), comment] } : s)) });
+    }
+    case "task.editComment": {
+      const text = commentText(action.text);
+      return touched(rewriteComment(task, action.commentId, (list) => list.map((c) => (c.id === action.commentId ? { ...c, text, edited: true } : c))));
+    }
+    case "task.deleteComment":
+      return touched(rewriteComment(task, action.commentId, (list) => list.filter((c) => c.id !== action.commentId)));
     case "task.update": {
       const category = action.category.trim() || "Uncategorized";
       const [only, ...more] = task.steps;

@@ -1,5 +1,6 @@
 import { looseStatus, projectStatus, stepStatus } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
+import { joinComments, newestFirst } from "@/modules/tasks/domain/comments";
 import { groupOf } from "@/modules/tasks/domain/groups";
 import { isLoose, mergedNotes } from "@/modules/tasks/domain/loose-step";
 import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
@@ -54,11 +55,13 @@ export function presentWindow(state: AppState, today: string, panel: { taskId: s
   const looseReason = task.blocked?.note ?? task.waiting?.note ?? "";
   const stepReason = step?.state === "waiting" || step?.state === "blocked" ? (step.note ?? "") : "";
   const notes = single && step ? mergedNotes(task, step) : item;
+  const comments = single ? joinComments(task.comments, step?.comments) : (item.comments ?? []);
 
   return {
     mode,
     taskId: task.id,
     stepId: step?.id ?? null,
+    comments: newestFirst(comments),
     title: item.title,
     details: notes.details,
     links: notes.links,

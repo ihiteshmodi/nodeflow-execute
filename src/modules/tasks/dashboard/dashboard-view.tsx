@@ -29,7 +29,7 @@ export function DashboardView() {
               Showing {filter} only · Show all
             </button>
           )}
-          {view.order.length > 1 && <OrderToggle on={arranging} label="Change the order of tasks in progress" onToggle={() => setArranging(!arranging)} />}
+          {view.order.length > 1 && <OrderToggle on={arranging} label="Change the order of tasks in progress" text="Reorder" onToggle={() => setArranging(!arranging)} />}
         </div>
         {arranging ? (
           <OrderList

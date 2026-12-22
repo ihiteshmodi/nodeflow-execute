@@ -19,6 +19,7 @@ export interface NodeView {
   stuckLabel: string | null; // why it is waiting or blocked
   orderNote: string | null; // what is still stuck before it, or what it needs first
   hasDetails: boolean;
+  comments: number;
   dependsOn: string[];
   swapLeft: string | null; // the card each arrow trades places with
   swapRight: string | null;
@@ -57,6 +58,7 @@ function stepNode(step: Step, byId: Map<string, Step>, now: number): NodeView {
     stuckLabel: stuckLabel(step, now),
     orderNote: orderNote(step, byId),
     hasDetails: Boolean(step.details || step.links.length),
+    comments: step.comments?.length ?? 0,
     dependsOn: step.dependsOn,
     swapLeft: null,
     swapRight: null,
@@ -151,7 +153,7 @@ export function presentDashboard(state: AppState, today: string, now: number, fi
   const filtered = { all, waiting, blocked, untouched };
 
   return {
-    order: picked.map(({ id, title }) => ({ id, title })),
+    order: picked.map(({ id, title, starred }) => ({ id, title, section: starred ? "starred" : "other", ...(starred && { note: "★ starred" }) })),
     quickWins: quickWins(state, today),
     boxes: filtered[filter],
     counts: { waiting: waiting.length, blocked: blocked.length, untouched: untouched.length },

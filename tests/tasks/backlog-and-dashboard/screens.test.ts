@@ -90,14 +90,24 @@ describe("dashboard", () => {
     expect(titles(app).at(-1)).toBe("Water flosser");
   });
 
-  it("lets a starred box be moved below the top", () => {
+  it("keeps starred boxes above the others, whatever is moved", () => {
     const { app, swap } = board();
     app.act({ type: "task.star", taskId: app.task("Update CV").id, starred: true });
     expect(titles(app)[0]).toBe("Update CV");
 
+    expect(() => swap("Gym bag", "Update CV")).toThrow("Starred tasks stay above the others");
+
+    expect(titles(app)[0]).toBe("Update CV");
+  });
+
+  it("orders starred boxes among themselves", () => {
+    const { app, swap } = board();
+    app.act({ type: "task.star", taskId: app.task("Gym bag").id, starred: true });
+    app.act({ type: "task.star", taskId: app.task("Update CV").id, starred: true });
+
     swap("Gym bag", "Update CV");
 
-    expect(titles(app)[0]).toBe("Gym bag");
+    expect(titles(app)).toEqual(["Gym bag", "Update CV", "Call the bank"]);
   });
 
   it("moves a finished task to finished today", () => {
