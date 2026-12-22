@@ -12,6 +12,7 @@ export interface Step {
   links: string[];
   category?: string; // kept from the loose step it was, when it differs from the task's
   subtaskId?: string; // the task this card stands for; its title and state follow that task
+  minutes?: number; // how long it is expected to take
   note?: string; // what it is waiting for
   waitingSince?: string; // ISO; kept after it is done, for the waiting report
   doneAt?: string;
@@ -31,6 +32,7 @@ export interface Task {
   clearedOn?: string; // the day a repeating task was last finished
   starred: boolean;
   rank?: number; // its place among the boxes in progress
+  minutes?: number; // for a loose step; inside a task each step has its own
   waiting: { note: string; since: string } | null; // only for a loose step saved by an earlier version
   createdOn: string;
   lastTouchedOn: string;

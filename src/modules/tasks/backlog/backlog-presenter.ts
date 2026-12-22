@@ -26,6 +26,7 @@ function entryRow(task: Task, group: Group, today: string) {
     when: task.scheduledFor && !task.doneOn ? (isDue(task, today) ? "Due" : `Due ${formatDay(task.scheduledFor)}`) : null,
     repeats: task.repeat !== null,
     doneOn: task.doneOn ? formatDay(task.doneOn) : null,
+    minutes: task.minutes ?? null,
     inside: [] as Inside[],
     text: [task.title, task.details, task.section ?? "", ...task.steps.map((s) => s.title)].join(" "),
   };
@@ -51,6 +52,7 @@ function stepRow(task: Task, step: Step, group: Group, path: string): BacklogRow
     when: null,
     repeats: false,
     doneOn: step.doneAt ? formatDay(localDate(new Date(step.doneAt))) : null,
+    minutes: step.minutes ?? null,
     inside: [],
     text: [step.title, step.details, path, task.section ?? ""].join(" "),
   };

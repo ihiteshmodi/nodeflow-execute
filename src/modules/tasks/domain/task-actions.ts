@@ -38,6 +38,7 @@ export type TaskAction =
   | { type: "tasks.import"; tasks: ImportedTask[] }
   | { type: "tasks.renameCategory"; from: string; to: string }
   | { type: "tasks.setGroup"; taskIds: string[]; group: Group | null }
+  | { type: "tasks.setMinutes"; items: { taskId: string; stepId: string | null }[]; minutes: number | null }
   | ({ type: "step.add"; title: string; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
   | ({ type: "step.take"; sourceId: string; sourceStepId: string | null; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
   | ({ type: "step.release" } & OnStep)
@@ -176,6 +177,7 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
   const entry: Task = {
     ...blankTask(ctx, step.title, step.category ?? source.category),
     group: source.group,
+    minutes: step.minutes,
     details: step.details,
     links: step.links,
     doneOn: step.state === "done" ? ctx.today : null,
@@ -244,6 +246,25 @@ function placed(before: Task[], after: Task[], action: TaskAction): Task[] {
     .filter((id) => id !== action.taskId);
   if (action.type === "task.star") return arrange(after, [action.taskId, ...others]);
   return boardOrder(before).some((t) => t.id === action.taskId) ? after : arrange(after, [...others, action.taskId]);
+}
+
+// One estimate for many steps at once; a loose step has no step id.
+function setMinutes(tasks: Task[], items: { taskId: string; stepId: string | null }[], minutes: number | null): Task[] {
+  if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) {
+    throw new ActionError("A time needs a whole number of minutes, from 1 to 1440");
+  }
+  const value = minutes ?? undefined;
+  return items.reduce((list, { taskId, stepId }) => {
+    const task = find(list, taskId);
+    if (stepId === null) {
+      if (!isLoose(task)) throw new ActionError(`Set the time on the steps of "${task.title}"`);
+      return task.minutes === value ? list : replace(list, { ...task, minutes: value });
+    }
+    const step = graph.requireStep(task.steps, stepId);
+    if (isCard(step)) throw new ActionError(`"${step.title}" is a task; set the time on its steps`);
+    if (step.minutes === value) return list;
+    return replace(list, { ...task, steps: task.steps.map((s) => (s.id === stepId ? { ...s, minutes: value } : s)) });
+  }, tasks);
 }
 
 function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task[], ctx: TaskContext): Task {
@@ -409,6 +430,8 @@ function applyToTasks(tasks: Task[], action: TaskAction, ctx: TaskContext): Task
       return setGroup(tasks, action.taskIds, action.group, ctx.extraCategories);
     case "task.swap":
       return swapBoxes(tasks, action.taskId, action.withId);
+    case "tasks.setMinutes":
+      return setMinutes(tasks, action.items, action.minutes);
   }
 
   const task = find(tasks, action.taskId);

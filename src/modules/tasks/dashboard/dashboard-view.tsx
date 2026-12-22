@@ -10,6 +10,7 @@ import { useApp, useAppView, useStore } from "@/shared/composition/app-provider"
 import { Popover } from "@/shared/ui/popover";
 import { OrderList, OrderToggle } from "@/shared/ui/order-list";
 import { pickable, presentDashboard, type TaskBoxView } from "./dashboard-presenter";
+import { QuickWins } from "./quick-wins";
 
 export function DashboardView() {
   const { app, ui } = useApp();
@@ -48,6 +49,7 @@ export function DashboardView() {
               <TaskBox key={box.id} box={box} />
             ))}
             <PickUp />
+            {filter === "all" && <QuickWins steps={view.quickWins} />}
           </>
         )}
       </section>

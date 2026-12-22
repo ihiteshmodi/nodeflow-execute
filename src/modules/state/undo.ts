@@ -1,3 +1,4 @@
+import { formatMinutes } from "@/modules/tasks/domain/minutes";
 import type { Task } from "@/modules/tasks/domain/task";
 import type { Action } from "./actions";
 import type { AppState, Routine } from "./app-state";
@@ -117,6 +118,10 @@ export function describe(before: AppState, after: AppState, action: Action): str
       const first = before.tasks.find((t) => t.id === action.taskIds[0]);
       const what = action.taskIds.length === 1 ? `"${first?.title}"` : `${action.taskIds.length} items`;
       return `Moved ${what} to ${groupName(action.group)}`;
+    }
+    case "tasks.setMinutes": {
+      const what = action.items.length === 1 ? "1 step" : `${action.items.length} steps`;
+      return action.minutes === null ? `Cleared the time on ${what}` : `Set ${formatMinutes(action.minutes)} on ${what}`;
     }
     case "category.setGroup":
       return `Moved the category "${action.category}" to ${groupName(action.group)}`;

@@ -4,8 +4,9 @@ import { ArrowRightLeft, Check, ChevronDown, ChevronRight, Plus, Trash2 } from "
 import { useState } from "react";
 import { addDays } from "@/shared/calendar/calendar-day";
 import { GROUP_LABELS, type Group } from "@/modules/tasks/domain/groups";
-import { isLoose } from "@/modules/tasks/domain/loose-step";
+import { formatMinutes, PRESET_MINUTES } from "@/modules/tasks/domain/minutes";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
+import { TimePicker } from "@/modules/tasks/time-picker";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
 import { presentBacklog, type BacklogRow, type BacklogSection, type Inside, type Membership } from "./backlog-presenter";
@@ -26,15 +27,22 @@ export function BacklogView() {
   const [chosen, setChosen] = useState<string[]>([]);
   const [taskName, setTaskName] = useState("");
   const view = presentBacklog(state, today, { section, group, membership, taskId, category, search, done });
-  // Steps that have since left the loose list drop out of the selection.
-  const selected = chosen.filter((id) => state.tasks.some((t) => t.id === id && isLoose(t) && !t.doneOn));
+  // The selection survives a change of filter; steps since finished or gone drop out of it.
+  const open = presentBacklog(state, today, { section: "steps" }).groups.flatMap((g) => g.rows);
+  const selected = chosen.flatMap((key) => open.filter((row) => row.key === key));
+  const shownRows = view.groups.flatMap((g) => g.rows);
   const total = view.categories.reduce((sum, c) => sum + c.count, 0);
   const chip = (on: boolean) => `pill cursor-pointer ${on ? "border-ready bg-ready/20" : "border-line text-muted"}`;
 
   async function make() {
-    if (!(await app.dispatch({ type: "task.make", sourceIds: selected, title: taskName }))) return;
+    if (!(await app.dispatch({ type: "task.make", sourceIds: selected.map((row) => row.taskId), title: taskName }))) return;
     setChosen([]);
     setTaskName("");
+  }
+
+  async function setTime(minutes: number | null) {
+    const items = selected.map(({ taskId: id, stepId }) => ({ taskId: id, stepId }));
+    if (await app.dispatch({ type: "tasks.setMinutes", items, minutes })) setChosen([]);
   }
 
   function show(next: BacklogSection) {
@@ -55,7 +63,7 @@ export function BacklogView() {
         </button>
       </div>
       <p className="text-sm text-muted">
-        {section === "steps" ? "Every single action. Tick some loose ones to make a task." : "Named results, each made of one or more steps."}
+        {section === "steps" ? "Every single action. Tick some to set how long they take, or loose ones to make a task." : "Named results, each made of one or more steps."}
       </p>
       {section === "steps" && <AddStepForm categories={[...new Set(state.tasks.map((t) => t.category))].sort()} />}
 
@@ -124,22 +132,49 @@ export function BacklogView() {
       </div>
 
       {section === "steps" && selected.length > 0 && (
-        <form
-          className="card sticky top-18 z-10 flex flex-wrap items-center gap-2 border-ready p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void make();
-          }}
-        >
-          <span className="text-sm">{selected.length} selected</span>
-          <input className="field max-w-sm flex-1" placeholder="Task name: the result you want" aria-label="Task name" value={taskName} onChange={(e) => setTaskName(e.target.value)} />
-          <button type="submit" className="btn-done" disabled={!taskName.trim()}>
-            Make a task
-          </button>
-          <button type="button" className="btn-ghost" onClick={() => setChosen([])}>
-            Clear
-          </button>
-        </form>
+        <div className="card sticky top-18 z-10 space-y-2 border-ready p-3">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Set the time of the selected steps">
+            <span className="text-sm">{selected.length} selected · takes</span>
+            {PRESET_MINUTES.map((minutes) => (
+              <button key={minutes} type="button" className="btn-ghost py-1" onClick={() => void setTime(minutes)}>
+                {formatMinutes(minutes)}
+              </button>
+            ))}
+            <TimePicker label="Another time for the selected steps" value={null} onPick={(minutes) => void setTime(minutes)} />
+            <button type="button" className="btn-ghost ml-auto py-1" onClick={() => setChosen([])}>
+              Clear selection
+            </button>
+          </div>
+          {selected.every((row) => row.stepId === null) && (
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void make();
+              }}
+            >
+              <input className="field max-w-sm flex-1" placeholder="Task name: the result you want" aria-label="Task name" value={taskName} onChange={(e) => setTaskName(e.target.value)} />
+              <button type="submit" className="btn-done" disabled={!taskName.trim()}>
+                Make a task
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {section === "steps" && !done && shownRows.length > 0 && (
+        <label className="flex cursor-pointer items-center gap-2 px-3 text-sm text-muted">
+          <input
+            type="checkbox"
+            className="accent-ready"
+            checked={shownRows.every((row) => chosen.includes(row.key))}
+            onChange={(e) => {
+              const keys = shownRows.map((row) => row.key);
+              setChosen(e.target.checked ? [...new Set([...chosen, ...keys])] : chosen.filter((key) => !keys.includes(key)));
+            }}
+          />
+          Select all {shownRows.length} shown
+        </label>
       )}
 
       {view.groups.length === 0 && <p className="text-sm text-muted">Nothing here.</p>}
@@ -165,9 +200,9 @@ export function BacklogView() {
                 row={row}
                 section={section}
                 done={done}
-                selected={selected.includes(row.taskId)}
+                selected={chosen.includes(row.key)}
                 // Ticking order is the order the steps are done in.
-                onSelect={(on) => setChosen(on ? [...selected, row.taskId] : selected.filter((id) => id !== row.taskId))}
+                onSelect={(on) => setChosen(on ? [...chosen, row.key] : chosen.filter((key) => key !== row.key))}
               />
             ))}
           </ul>
@@ -202,20 +237,16 @@ function Row({
     <li className="px-3 py-2 text-sm">
       <div className="flex items-center gap-3">
       {section === "tasks" && <Chevron open={open} title={row.title} onToggle={() => setOpen(!open)} />}
-      {section === "steps" &&
-        !done &&
-        (inTask ? (
-          <span aria-hidden className="w-[13px] shrink-0" />
-        ) : (
-          <input
-            type="checkbox"
-            className="accent-ready"
-            aria-label={`Select ${row.title}`}
-            title="Select to make a task"
-            checked={selected}
-            onChange={(e) => onSelect(e.target.checked)}
-          />
-        ))}
+      {section === "steps" && !done && (
+        <input
+          type="checkbox"
+          className="accent-ready"
+          aria-label={`Select ${row.title}`}
+          title="Select to set a time or make a task"
+          checked={selected}
+          onChange={(e) => onSelect(e.target.checked)}
+        />
+      )}
       <button type="button" className="min-w-0 flex-1 cursor-pointer text-left break-words hover:underline" onClick={() => ui.openPanel({ taskId: row.taskId, stepId: row.stepId })}>
         {row.title}
       </button>
@@ -223,6 +254,13 @@ function Row({
         <button type="button" className="pill max-w-52 cursor-pointer border-line text-muted hover:text-ink" title={`Part of ${row.taskTitle}`} onClick={() => ui.openPanel({ taskId: row.taskId, stepId: null })}>
           <span className="truncate">{row.taskTitle}</span>
         </button>
+      )}
+      {section === "steps" && !done && (
+        <TimePicker
+          label={`Time for ${row.title}`}
+          value={row.minutes}
+          onPick={(minutes) => void app.dispatch({ type: "tasks.setMinutes", items: [{ taskId: row.taskId, stepId: row.stepId }], minutes })}
+        />
       )}
       {section === "tasks" && (
         <span className="text-xs whitespace-nowrap text-muted tabular-nums">

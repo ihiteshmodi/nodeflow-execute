@@ -13,7 +13,7 @@ export const blankStep = (id: string, title: string, details = "", links: string
 
 // A loose step that becomes part of a task: the entry gets one step, and its notes go with that step.
 export function withOwnStep(task: Task, stepId: string, doneAt?: string): Task {
-  let step: Step = { ...blankStep(stepId, task.title, task.details, task.links), category: task.category };
+  let step: Step = { ...blankStep(stepId, task.title, task.details, task.links), category: task.category, ...(task.minutes && { minutes: task.minutes }) };
   if (task.doneOn) step = { ...step, state: "done", doneAt };
   else if (task.waiting) step = { ...step, state: "waiting", note: task.waiting.note, waitingSince: task.waiting.since };
   return { ...task, steps: [step], details: "", links: [], waiting: null };
@@ -26,6 +26,7 @@ export function asLoose(task: Task): Task {
   return {
     ...task,
     steps: [],
+    minutes: step.minutes,
     details: [task.details, step.details].filter(Boolean).join("\n"),
     links: [...new Set([...task.links, ...step.links])],
   };

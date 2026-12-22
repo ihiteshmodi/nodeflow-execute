@@ -20,6 +20,7 @@ export interface NodeView {
   dependsOn: string[];
   swapLeft: string | null; // the card each arrow trades places with
   swapRight: string | null;
+  minutes: number | null;
   subtask: TaskBoxView | null; // set when this card stands for a whole task
 }
 
@@ -36,6 +37,7 @@ function stepNode(step: Step, now: number): NodeView {
     dependsOn: step.dependsOn,
     swapLeft: null,
     swapRight: null,
+    minutes: step.minutes ?? null,
     subtask: null,
   };
 }
@@ -100,6 +102,15 @@ export type TaskBoxView = TaskBox;
 
 const brief = ({ id, title, category }: Task) => ({ id, title, category });
 
+// Focus steps that belong to no task and can be done now, quickest first; untimed ones follow.
+function quickWins(state: AppState, today: string) {
+  return state.tasks
+    .filter((t) => isLoose(t) && !t.doneOn && !t.pickedOn && (!t.scheduledFor || t.scheduledFor <= today))
+    .filter((t) => groupOf(t, state.extraCategories) === "focus")
+    .sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity))
+    .map((t) => ({ ...brief(t), minutes: t.minutes ?? null }));
+}
+
 export function presentDashboard(state: AppState, today: string, now: number, filter: DashboardFilter = "all") {
   const picked = boardOrder(state.tasks);
   const all = picked.map((t) => box(t, state, today, now));
@@ -108,6 +119,7 @@ export function presentDashboard(state: AppState, today: string, now: number, fi
 
   return {
     order: picked.map(({ id, title }) => ({ id, title })),
+    quickWins: quickWins(state, today),
     boxes: filter === "waiting" ? waiting : filter === "untouched" ? untouched : all,
     counts: { waiting: waiting.length, untouched: untouched.length },
     finished: state.tasks.filter((t) => finishedToday(t, today)).map((t) => ({ ...brief(t), repeats: t.repeat !== null })),

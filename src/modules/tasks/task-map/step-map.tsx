@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Clock, FileText, Lock, Play, Plus } from "lucide-react";
 import { useState } from "react";
+import { formatMinutes } from "@/modules/tasks/domain/minutes";
 import { sessionGroup } from "@/modules/tasks/domain/task";
 import type { NodeView, TaskBoxView } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
@@ -216,6 +217,7 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
           </>
         )}
         {node.state === "done" && <div className="text-xs text-done">done</div>}
+        {node.minutes !== null && node.state !== "done" && <div className="text-xs text-muted">{formatMinutes(node.minutes)}</div>}
         {node.waitingLabel && (
           <div className="truncate text-xs text-wait" title={node.waitingLabel}>
             {node.waitingLabel}
