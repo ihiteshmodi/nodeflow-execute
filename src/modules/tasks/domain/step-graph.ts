@@ -150,6 +150,15 @@ export function reopenStep(steps: Step[], id: string): Step[] {
   return change(steps, id, { state: "ready", doneAt: undefined, note: undefined, waitingSince: undefined });
 }
 
+// A card shows the state of the task it stands for. Returns the same list when nothing differs.
+export function mirrorStep(steps: Step[], id: string, title: string, doneAt: string | null): Step[] {
+  const step = requireStep(steps, id);
+  const done = doneAt !== null;
+  if (step.title === title && (step.state === "done") === done) return steps;
+  if (done) return change(steps, id, { title, state: "done", doneAt: step.doneAt ?? doneAt });
+  return change(steps, id, { title, ...(step.state === "done" && { state: "ready", doneAt: undefined }) });
+}
+
 // A repeating task starts over with the same map.
 export function restart(steps: Step[]): Step[] {
   return unlock(steps.map((s) => ({ ...s, state: "locked", note: undefined, waitingSince: undefined, doneAt: undefined })));

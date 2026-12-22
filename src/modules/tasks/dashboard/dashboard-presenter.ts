@@ -1,7 +1,8 @@
 import { daysUntouched, finishedToday, isDue, STALE_AFTER_DAYS } from "@/modules/tasks/domain/schedule";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
-import { groupOf, type GroupFilter } from "@/modules/tasks/domain/groups";
+import { groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
 import { boardOrder } from "@/modules/tasks/domain/board";
+import { holdsTasks, isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
 import { taskStatus, type Step, type StepState, type Task } from "@/modules/tasks/domain/task";
 import { placesOf } from "@/modules/tasks/task-map/step-places";
@@ -19,6 +20,7 @@ export interface NodeView {
   dependsOn: string[];
   swapLeft: string | null; // the card each arrow trades places with
   swapRight: string | null;
+  subtask: TaskBoxView | null; // set when this card stands for a whole task
 }
 
 const waitingLabel = (note: string | undefined, since: string | undefined, now: number) =>
@@ -34,6 +36,7 @@ function stepNode(step: Step, now: number): NodeView {
     dependsOn: step.dependsOn,
     swapLeft: null,
     swapRight: null,
+    subtask: null,
   };
 }
 
@@ -49,19 +52,27 @@ function withArrows(places: NodeView[][]) {
   return places;
 }
 
-function box(task: Task, extraCategories: string[], today: string, now: number) {
-  const places = withArrows(placesOf(task.steps).map((place) => place.map((step) => stepNode(step, now))));
+function box(task: Task, state: AppState, today: string, now: number): TaskBox {
+  const places = withArrows(
+    placesOf(task.steps).map((place) =>
+      place.map((step) => {
+        const behind = state.tasks.find((t) => t.id === step.subtaskId);
+        return { ...stepNode(step, now), subtask: behind ? box(behind, state, today, now) : null };
+      }),
+    ),
+  );
   const unfinished = places.findIndex((place) => place.some((n) => n.state !== "done"));
   const days = daysUntouched(task, today);
   return {
     id: task.id,
     title: task.title,
+    parentTitle: parentOf(state.tasks, task.id)?.title ?? null,
     category: task.category,
-    group: groupOf(task, extraCategories),
+    group: groupOf(task, state.extraCategories),
     starred: task.starred,
     done: task.steps.filter((s) => s.state === "done").length,
     total: task.steps.length,
-    waiting: places.some((place) => place.some((n) => n.state === "waiting")),
+    waiting: places.some((place) => place.some((n) => n.state === "waiting" || n.subtask?.waiting)),
     untouched: days >= STALE_AFTER_DAYS ? days : null,
     places,
     lastSteps: lastSteps(task.steps),
@@ -69,13 +80,29 @@ function box(task: Task, extraCategories: string[], today: string, now: number) 
   };
 }
 
-export type TaskBoxView = ReturnType<typeof box>;
+interface TaskBox {
+  id: string;
+  title: string;
+  parentTitle: string | null;
+  category: string;
+  group: Group;
+  starred: boolean;
+  done: number;
+  total: number;
+  waiting: boolean;
+  untouched: number | null;
+  places: NodeView[][];
+  lastSteps: string[];
+  current: number;
+}
+
+export type TaskBoxView = TaskBox;
 
 const brief = ({ id, title, category }: Task) => ({ id, title, category });
 
 export function presentDashboard(state: AppState, today: string, now: number, filter: DashboardFilter = "all") {
   const picked = boardOrder(state.tasks);
-  const all = picked.map((t) => box(t, state.extraCategories, today, now));
+  const all = picked.map((t) => box(t, state, today, now));
   const waiting = all.filter((b) => b.waiting);
   const untouched = all.filter((b) => b.untouched !== null);
 
@@ -94,24 +121,36 @@ export function pickable(state: AppState, search: string, group: GroupFilter = "
   return state.tasks
     .filter((t) => taskStatus(t) === "backlog" && `${t.title} ${t.category}`.toLowerCase().includes(wanted))
     .filter((t) => group === "all" || groupOf(t, state.extraCategories) === group)
-    .map((t) => ({ ...brief(t), steps: t.steps.length }));
+    .map((t) => ({ ...brief(t), steps: t.steps.length, parent: parentOf(state.tasks, t.id)?.title ?? null }));
 }
 
 const CANDIDATES_SHOWN = 30;
 
-// Steps that can be added to a task: title matches first, then loose ones before open steps of other tasks.
+// What can be added to a task: steps, and whole tasks as one card. Title matches come first,
+// then whatever stands on its own, then open steps of other tasks.
 export function addable(state: AppState, taskId: string, search: string) {
   const wanted = search.trim().toLowerCase();
   const has = (text: string | null) => (text ?? "").toLowerCase().includes(wanted);
+  const target = state.tasks.find((t) => t.id === taskId)!;
+  const nestable = (t: Task) => !parentOf(state.tasks, taskId) && !parentOf(state.tasks, t.id) && !holdsTasks(t) && !t.repeat && !target.repeat;
+  const whole = (t: Task, steps: number) => ({
+    sourceId: t.id,
+    sourceStepId: null as string | null,
+    title: t.title,
+    category: t.category,
+    from: null as string | null,
+    steps,
+  });
+
   return state.tasks
     .filter((t) => t.id !== taskId && !t.doneOn)
-    .flatMap((t) =>
-      isLoose(t)
-        ? [{ sourceId: t.id, sourceStepId: null as string | null, title: t.title, category: t.category, from: null as string | null }]
-        : t.steps
-            .filter((s) => s.state !== "done")
-            .map((s) => ({ sourceId: t.id, sourceStepId: s.id, title: s.title, category: s.category ?? t.category, from: t.title })),
-    )
+    .flatMap((t) => [
+      ...(isLoose(t) ? [whole(t, 0)] : []),
+      ...(isProject(t) && nestable(t) ? [whole(t, t.steps.length)] : []),
+      ...t.steps
+        .filter((s) => s.state !== "done" && !isCard(s))
+        .map((s) => ({ sourceId: t.id, sourceStepId: s.id, title: s.title, category: s.category ?? t.category, from: t.title, steps: 0 })),
+    ])
     .filter((c) => has(c.title) || has(c.category) || has(c.from))
     .sort((a, b) => Number(has(b.title)) - Number(has(a.title)) || Number(a.from !== null) - Number(b.from !== null))
     .slice(0, CANDIDATES_SHOWN);

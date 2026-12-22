@@ -86,7 +86,8 @@ function inside(task: Task, step: Step): Candidate<Item> {
   };
 }
 
-const stepsOf = (task: Task) => (namesake(task) ? [] : task.steps.map((step) => inside(task, step)));
+// A card is found by the name of the task behind it, so it is not listed a second time.
+const stepsOf = (task: Task) => (namesake(task) ? [] : task.steps.filter((s) => !s.subtaskId).map((step) => inside(task, step)));
 
 // Any task or step. With `inTask`, only the steps of that task.
 export function findItem(state: AppState, name: string, inTask?: string): Item {

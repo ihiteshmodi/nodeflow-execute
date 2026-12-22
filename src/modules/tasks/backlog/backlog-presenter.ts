@@ -1,5 +1,6 @@
 import { isDue } from "@/modules/tasks/domain/schedule";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
+import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { categoryGroup, groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
 import type { Step, Task } from "@/modules/tasks/domain/task";
 import type { AppState } from "@/modules/state/app-state";
@@ -25,13 +26,14 @@ function entryRow(task: Task, group: Group, today: string) {
     when: task.scheduledFor && !task.doneOn ? (isDue(task, today) ? "Due" : `Due ${formatDay(task.scheduledFor)}`) : null,
     repeats: task.repeat !== null,
     doneOn: task.doneOn ? formatDay(task.doneOn) : null,
+    inside: [] as Inside[],
     text: [task.title, task.details, task.section ?? "", ...task.steps.map((s) => s.title)].join(" "),
   };
 }
 
 export type BacklogRow = ReturnType<typeof entryRow>;
 
-function stepRow(task: Task, step: Step, group: Group): BacklogRow {
+function stepRow(task: Task, step: Step, group: Group, path: string): BacklogRow {
   return {
     key: `${task.id}:${step.id}`,
     taskId: task.id,
@@ -39,9 +41,9 @@ function stepRow(task: Task, step: Step, group: Group): BacklogRow {
     title: step.title,
     category: step.category ?? task.category,
     group,
-    taskTitle: task.title,
+    taskTitle: path,
     // A picked-up step on its own is a one-step task named after itself, which is not being "in a task".
-    assigned: !(task.steps.length === 1 && step.title === task.title),
+    assigned: isProject(task),
     steps: 0,
     stepsDone: 0,
     picked: task.pickedOn !== null && !task.doneOn,
@@ -49,18 +51,56 @@ function stepRow(task: Task, step: Step, group: Group): BacklogRow {
     when: null,
     repeats: false,
     doneOn: step.doneAt ? formatDay(localDate(new Date(step.doneAt))) : null,
-    text: [step.title, step.details, task.title, task.section ?? ""].join(" "),
+    inside: [],
+    text: [step.title, step.details, path, task.section ?? ""].join(" "),
   };
 }
 
-// Every step, loose or not; or only the tasks built from them.
+export interface Inside {
+  id: string;
+  title: string;
+  done: boolean;
+  // Set when the card is a task of its own.
+  task: { id: string; done: number; total: number; picked: boolean; inside: Inside[] } | null;
+}
+
+// The cards of a task, with what is in the ones that are tasks themselves.
+function insideOf(task: Task, tasks: Task[]): Inside[] {
+  return task.steps.map((step) => {
+    const child = tasks.find((t) => t.id === step.subtaskId);
+    return {
+      id: step.id,
+      title: step.title,
+      done: step.state === "done",
+      task: child
+        ? {
+            id: child.id,
+            done: child.steps.filter((s) => s.state === "done").length,
+            total: child.steps.length,
+            picked: child.pickedOn !== null && !child.doneOn,
+            inside: insideOf(child, tasks),
+          }
+        : null,
+    };
+  });
+}
+
+// Every step, loose or not; or the tasks built from them, each listed inside the task that holds it.
 function rows(state: AppState, section: BacklogSection, done: boolean, today: string): BacklogRow[] {
   return state.tasks.flatMap((task) => {
     const finished = task.doneOn !== null;
     const group = groupOf(task, state.extraCategories);
-    if (section === "tasks") return !isLoose(task) && finished === done ? [entryRow(task, group, today)] : [];
+    const parent = parentOf(state.tasks, task.id);
+    if (section === "tasks") {
+      const listedInParent = parent !== undefined && (parent.doneOn !== null) === done;
+      if (isLoose(task) || finished !== done || listedInParent) return [];
+      const text = insideOf(task, state.tasks).flatMap((i) => [i.title, ...(i.task?.inside.map((s) => s.title) ?? [])]);
+      const row = entryRow(task, group, today);
+      return [{ ...row, inside: insideOf(task, state.tasks), text: [row.text, ...text].join(" ") }];
+    }
     if (isLoose(task)) return finished === done ? [entryRow(task, group, today)] : [];
-    return task.steps.filter((s) => (s.state === "done") === done).map((s) => stepRow(task, s, group));
+    const path = parent ? `${parent.title} › ${task.title}` : task.title;
+    return task.steps.filter((s) => !isCard(s) && (s.state === "done") === done).map((s) => stepRow(task, s, group, path));
   });
 }
 

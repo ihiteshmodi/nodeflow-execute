@@ -4,6 +4,7 @@ import { ActionError } from "@/shared/errors/action-error";
 import { parseTitle, schedule } from "./schedule";
 import { categoryGroup, type Group } from "./groups";
 import { arrange, boardOrder, onBoard } from "./board";
+import { holdsTasks, isCard, parentOf, requireNesting } from "./nesting";
 import { asLoose, blankStep, isLoose, withOwnStep } from "./loose-step";
 import * as graph from "./step-graph";
 import type { Step, Task } from "./task";
@@ -132,25 +133,34 @@ function make(tasks: Task[], sourceIds: string[], name: string, ctx: TaskContext
   return [...tasks.filter((t) => !gone.has(t.id)), made];
 }
 
-// Moves a loose step, or a step of another task, into a task. A task left with no steps disappears.
+// Moves a loose step, a step of another task, or a whole task (as one card) into a task.
+// A task left with no steps disappears.
 function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>, ctx: TaskContext): Task[] {
   const target = find(tasks, action.taskId);
   const source = find(tasks, action.sourceId);
   if (source.id === target.id) throw new ActionError(`That step is already part of "${target.title}"`);
   if (isLoose(target)) throw new ActionError(`Pick up "${target.title}" first`);
+  const add = (step: graph.NewStep) => graph.addStep(target.steps, step, action.after, action.before, action.rowAfter);
+
+  if (action.sourceStepId === null && !isLoose(source)) {
+    requireNesting(tasks, target, source);
+    const card = { id: ctx.newId(), title: source.title, details: "", links: [], subtaskId: source.id };
+    return replace(tasks, withSteps(target, add(card), ctx.today));
+  }
 
   let step: Step;
   let remaining: Step[] = [];
   if (action.sourceStepId === null) {
-    if (!isLoose(source) || source.doneOn) throw new ActionError(`"${source.title}" is not a loose step`);
+    if (source.doneOn) throw new ActionError(`"${source.title}" is already finished`);
     step = withOwnStep(source, ctx.newId()).steps[0];
   } else {
     const found = graph.requireStep(source.steps, action.sourceStepId);
+    if (isCard(found)) requireNesting(tasks.filter((t) => t.id !== source.id), target, find(tasks, found.subtaskId!));
     step = { ...found, category: found.category ?? source.category };
     remaining = graph.deleteStep(source.steps, found.id);
   }
 
-  const steps = graph.addStep(target.steps, step, action.after, action.before, action.rowAfter);
+  const steps = add(step);
   const sources = remaining.length ? target.sources : [...target.sources, ...source.sources];
   const next = replace(tasks, withSteps({ ...target, sources }, steps, ctx.today));
   return remaining.length ? replace(next, withSteps(source, remaining, ctx.today)) : next.filter((t) => t.id !== source.id);
@@ -160,6 +170,9 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
   const source = find(tasks, taskId);
   const step = graph.requireStep(source.steps, stepId);
   const remaining = graph.deleteStep(source.steps, stepId);
+  const kept = remaining.length ? [withSteps(source, remaining, ctx.today)] : [];
+  // The task behind a card already stands on its own.
+  if (isCard(step)) return tasks.flatMap((t) => (t.id === source.id ? kept : [t]));
   const entry: Task = {
     ...blankTask(ctx, step.title, step.category ?? source.category),
     group: source.group,
@@ -168,7 +181,6 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
     doneOn: step.state === "done" ? ctx.today : null,
     sources: remaining.length ? [] : source.sources,
   };
-  const kept = remaining.length ? [withSteps(source, remaining, ctx.today)] : [];
   return tasks.flatMap((t) => (t.id === source.id ? [...kept, entry] : [t]));
 }
 
@@ -239,7 +251,8 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
   const touched = (changes: Partial<Task>): Task => ({ ...task, ...changes, lastTouchedOn: today });
   const steps = (next: Step[]) => withSteps(task, next, today);
   const picked = () => {
-    if (!task.pickedOn || task.doneOn) throw new ActionError(`Pick up "${task.title}" first`);
+    // A task inside one that is in progress can be worked on there.
+    if (!(task.pickedOn ?? parentOf(tasks, task.id)?.pickedOn) || task.doneOn) throw new ActionError(`Pick up "${task.title}" first`);
   };
 
   switch (action.type) {
@@ -314,7 +327,64 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
   }
 }
 
+// Keeps every card in step with its task: its name, whether it is done, and that it still exists.
+function mirrorCards(tasks: Task[], ctx: TaskContext): Task[] {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return tasks.flatMap((task) => {
+    if (!holdsTasks(task)) return [task];
+    let steps = task.steps;
+    let touchedOn = task.lastTouchedOn;
+    for (const card of task.steps.filter(isCard)) {
+      const child = byId.get(card.subtaskId!);
+      if (!child) {
+        steps = graph.deleteStep(steps, card.id);
+        continue;
+      }
+      steps = graph.mirrorStep(steps, card.id, child.title, child.doneOn ? ctx.now : null);
+      if (child.lastTouchedOn > touchedOn) touchedOn = child.lastTouchedOn;
+    }
+    if (!steps.length) return [];
+    if (steps !== task.steps) return [withSteps(task, steps, ctx.today)];
+    return [touchedOn === task.lastTouchedOn ? task : { ...task, lastTouchedOn: touchedOn }];
+  });
+}
+
+// Ticks everything that is still open inside a task.
+function finishInside(tasks: Task[], task: Task, ctx: TaskContext): Task[] {
+  if (task.doneOn) return tasks;
+  if (isLoose(task)) return replace(tasks, complete(task, ctx.today));
+  const steps = task.steps.reduce((next, step) => graph.finishStep(next, step.id, ctx.now), task.steps);
+  return replace(tasks, withSteps(task, steps, ctx.today));
+}
+
+// Opening a card again, or the task that holds it, opens the task behind it first.
+function throughCards(tasks: Task[], action: Extract<TaskAction, OnTask>, ctx: TaskContext): Task[] {
+  const task = find(tasks, action.taskId);
+  const card = "stepId" in action ? task.steps.find((s) => s.id === action.stepId && isCard(s)) : undefined;
+  const child = card && find(tasks, card.subtaskId!);
+
+  if (action.type === "step.finish" && child) return finishInside(tasks, child, ctx);
+  if (action.type === "step.reopen" && child) return reopened(tasks, child, ctx);
+  if ((action.type === "step.wait" || action.type === "step.resume") && child) {
+    throw new ActionError(`Open "${child.title}" and set one of its steps to waiting`);
+  }
+  if (action.type === "step.update" && child) return replace(tasks, { ...child, title: named(action.title, "A task"), lastTouchedOn: ctx.today });
+  if (action.type === "task.reopen" && task.doneOn && !isLoose(task)) {
+    const behind = graph.lastSteps(task.steps).flatMap((id) => task.steps.filter((s) => s.id === id && isCard(s)));
+    return behind.reduce((next, step) => reopened(next, find(next, step.subtaskId!), ctx), tasks);
+  }
+  return tasks;
+}
+
+function reopened(tasks: Task[], task: Task, ctx: TaskContext): Task[] {
+  return replace(tasks, changeTask(task, { type: "task.reopen", taskId: task.id }, tasks, ctx));
+}
+
 export function applyTaskAction(tasks: Task[], action: TaskAction, ctx: TaskContext): Task[] {
+  return mirrorCards(applyToTasks(tasks, action, ctx), ctx);
+}
+
+function applyToTasks(tasks: Task[], action: TaskAction, ctx: TaskContext): Task[] {
   switch (action.type) {
     case "task.add": {
       const parsed = parseTitle(named(action.title, "A task"), ctx.today);
@@ -343,7 +413,13 @@ export function applyTaskAction(tasks: Task[], action: TaskAction, ctx: TaskCont
 
   const task = find(tasks, action.taskId);
   if (action.type === "task.delete") return tasks.filter((t) => t.id !== task.id);
-  const changed = changeTask(task, action, tasks, ctx);
-  if (action.type === "step.delete" && isLoose(changed)) return tasks.filter((t) => t.id !== task.id);
-  return placed(tasks, replace(tasks, changed), action);
+  const inside = throughCards(tasks, action, ctx);
+  // Finishing or renaming a card happens in the task behind it; the card then follows.
+  const onCard = "stepId" in action && task.steps.some((s) => s.id === action.stepId && isCard(s));
+  if (onCard && ["step.finish", "step.reopen", "step.update"].includes(action.type)) return inside;
+
+  const current = find(inside, action.taskId);
+  const changed = changeTask(current, action, inside, ctx);
+  if (action.type === "step.delete" && isLoose(changed)) return inside.filter((t) => t.id !== task.id);
+  return placed(tasks, replace(inside, changed), action);
 }

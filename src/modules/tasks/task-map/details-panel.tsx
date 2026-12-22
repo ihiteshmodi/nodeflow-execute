@@ -3,6 +3,7 @@
 import { Trash2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
+import { parentOf } from "@/modules/tasks/domain/nesting";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
 import type { Step, Task } from "@/modules/tasks/domain/task";
 import { taskStatus } from "@/modules/tasks/domain/task";
@@ -95,6 +96,7 @@ function TaskDetails({ task }: { task: Task }) {
   const [category, setCategory] = useState(task.category);
   const status = taskStatus(task);
   const loose = isLoose(task);
+  const parent = parentOf(state.tasks, task.id);
   const categories = [...new Set(state.tasks.map((t) => t.category))].sort();
   const on = (type: "task.pickUp" | "task.putBack" | "task.finish" | "task.reopen") => void app.dispatch({ type, taskId: task.id });
 
@@ -109,6 +111,21 @@ function TaskDetails({ task }: { task: Task }) {
         </datalist>
       </Fields>
       {task.section && <p className="text-xs text-muted">From section: {task.section}</p>}
+      {parent && (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          Inside
+          <button type="button" className="cursor-pointer underline" onClick={() => ui.openPanel({ taskId: parent.id, stepId: null })}>
+            {parent.title}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost ml-auto text-xs"
+            onClick={() => void app.dispatch({ type: "step.release", taskId: parent.id, stepId: parent.steps.find((s) => s.subtaskId === task.id)!.id })}
+          >
+            Take out
+          </button>
+        </p>
+      )}
 
       {!loose && (
         <section className="space-y-1">
@@ -116,9 +133,16 @@ function TaskDetails({ task }: { task: Task }) {
           <ul>
             {task.steps.map((s) => (
               <li key={s.id}>
-                <button type="button" className="popover-item flex-row justify-between gap-2" onClick={() => ui.openPanel({ taskId: task.id, stepId: s.id })}>
+                <button
+                  type="button"
+                  className="popover-item flex-row justify-between gap-2"
+                  onClick={() => ui.openPanel(s.subtaskId ? { taskId: s.subtaskId, stepId: null } : { taskId: task.id, stepId: s.id })}
+                >
                   <span>{s.title}</span>
-                  <span className="shrink-0 text-xs text-muted">{s.state === "ready" ? "next" : s.state}</span>
+                  <span className="shrink-0 text-xs text-muted">
+                    {s.subtaskId && "task · "}
+                    {s.state === "ready" ? "next" : s.state}
+                  </span>
                 </button>
               </li>
             ))}

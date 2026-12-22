@@ -83,7 +83,8 @@ function finishedReport(state: AppState, today: string) {
       continue;
     }
     if (finishedOn) tasks.push(finishedOn);
-    steps.push(...task.steps.flatMap((s) => (s.state === "done" && s.doneAt ? [localDate(new Date(s.doneAt))] : [])));
+    // A card is a whole task, whose own steps are counted.
+    steps.push(...task.steps.flatMap((s) => (s.state === "done" && s.doneAt && !s.subtaskId ? [localDate(new Date(s.doneAt))] : [])));
   }
 
   const count = (label: string, inPeriod: (day: string) => boolean) => ({

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Check, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Check, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { addDays } from "@/shared/calendar/calendar-day";
 import { GROUP_LABELS, type Group } from "@/modules/tasks/domain/groups";
@@ -8,7 +8,7 @@ import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
-import { presentBacklog, type BacklogRow, type BacklogSection, type Membership } from "./backlog-presenter";
+import { presentBacklog, type BacklogRow, type BacklogSection, type Inside, type Membership } from "./backlog-presenter";
 import { REPEAT_OPTIONS, repeatRule, type RepeatOption } from "./repeat-options";
 
 const other = (group: Group): Group => (group === "extra" ? "focus" : "extra");
@@ -196,9 +196,12 @@ function Row({
   const on = (type: "task.pickUp" | "task.putBack" | "task.finish" | "task.reopen" | "task.delete") => void app.dispatch({ type, taskId: row.taskId });
   const tick = (type: "step.finish" | "step.reopen" | "step.delete") => void app.dispatch({ type, taskId: row.taskId, stepId: row.stepId! });
   const move = other(row.group);
+  const [open, setOpen] = useState(false);
 
   return (
-    <li className="flex items-center gap-3 px-3 py-2 text-sm">
+    <li className="px-3 py-2 text-sm">
+      <div className="flex items-center gap-3">
+      {section === "tasks" && <Chevron open={open} title={row.title} onToggle={() => setOpen(!open)} />}
       {section === "steps" &&
         !done &&
         (inTask ? (
@@ -265,7 +268,56 @@ function Row({
       >
         <Trash2 size={14} />
       </button>
+      </div>
+      {open && <InsideList taskId={row.taskId} items={row.inside} />}
     </li>
+  );
+}
+
+function Chevron({ open, title, onToggle }: { open: boolean; title: string; onToggle: () => void }) {
+  return (
+    <button type="button" className="btn-icon p-0.5" aria-expanded={open} aria-label={`Show what is in ${title}`} onClick={onToggle}>
+      {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+    </button>
+  );
+}
+
+// The cards of a task; one that is a task itself opens further and can be picked up alone.
+function InsideList({ taskId, items }: { taskId: string; items: Inside[] }) {
+  const { app, ui } = useApp();
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  return (
+    <ul className="mt-1 ml-3 space-y-1 border-l border-line pl-3">
+      {items.map((item) => (
+        <li key={item.id}>
+          <div className="flex items-center gap-2">
+            {item.task && <Chevron open={openId === item.id} title={item.title} onToggle={() => setOpenId(openId === item.id ? null : item.id)} />}
+            <button
+              type="button"
+              className={`min-w-0 flex-1 cursor-pointer text-left break-words hover:underline ${item.done ? "text-muted line-through" : ""} ${item.task ? "font-medium" : ""}`}
+              onClick={() => ui.openPanel(item.task ? { taskId: item.task.id, stepId: null } : { taskId, stepId: item.id })}
+            >
+              {item.title}
+            </button>
+            {item.task && (
+              <>
+                <span className="text-xs whitespace-nowrap text-muted tabular-nums">
+                  {item.task.done}/{item.task.total} steps
+                </span>
+                {item.task.picked && <span className="pill border-ready text-ready">on dashboard</span>}
+                {!item.done && !item.task.picked && (
+                  <button type="button" className="btn-ghost py-0.5 text-xs" onClick={() => void app.dispatch({ type: "task.pickUp", taskId: item.task!.id })}>
+                    Pick up
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          {item.task && openId === item.id && <InsideList taskId={item.task.id} items={item.task.inside} />}
+        </li>
+      ))}
+    </ul>
   );
 }
 

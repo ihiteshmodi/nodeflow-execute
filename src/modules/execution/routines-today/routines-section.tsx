@@ -106,8 +106,8 @@ function RoutineCard({ routine }: { routine: RoutineView }) {
 
   return (
     <article className="card p-3" aria-label={routine.title}>
-      <header className="mb-2 flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 font-medium break-words">{routine.title}</h3>
+      <header className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 className="min-w-32 flex-1 font-medium break-words">{routine.title}</h3>
         {routine.optional && <span className="pill border-line text-muted">optional</span>}
         <CadencePill routine={routine} />
         <EditButton routine={routine} />

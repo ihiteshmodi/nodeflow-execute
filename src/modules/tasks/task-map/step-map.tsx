@@ -18,14 +18,20 @@ const STYLES = {
   locked: "border-line text-muted",
 };
 
+// A card that is a whole task looks like a stack of cards.
+const STACKED = "border-2 shadow-[5px_-5px_0_-1px_var(--color-bg),5px_-5px_0_0_var(--color-muted)]";
+
 // The steps around the current one, in four fixed places. Arrows look further; finishing a step moves the window on.
 export function StepMap({ box }: { box: TaskBoxView }) {
+  const { ui } = useApp();
   const [requested, setRequested] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const view = placeWindow(box.places.length, box.current, requested);
   const places = box.places.slice(view.start, view.end);
   const slots = boxSlots(places);
   const atEnd = view.end === box.places.length;
   const append = { taskId: box.id, after: box.lastSteps, before: [] };
+  const inner = box.places.flat().find((n) => n.stepId === openId)?.subtask;
 
   return (
     <div>
@@ -56,7 +62,15 @@ export function StepMap({ box }: { box: TaskBoxView }) {
                   {spot && <AddStep label={`Add a step before ${place![0].title}`} taskId={box.id} {...spot} />}
                 </div>
                 <div className="w-32 shrink-0 space-y-2">
-                  {place?.map((node) => <StepCard key={node.stepId} box={box} node={node} />) ??
+                  {place?.map((node) => (
+                    <StepCard
+                      key={node.stepId}
+                      box={box}
+                      node={node}
+                      expanded={openId === node.stepId}
+                      onToggle={() => setOpenId(openId === node.stepId ? null : node.stepId)}
+                    />
+                  )) ??
                     (atEnd && index === places.length ? (
                       <AddStep label={`Add a step at the end of ${box.title}`} square {...append} />
                     ) : (
@@ -86,6 +100,14 @@ export function StepMap({ box }: { box: TaskBoxView }) {
         <button type="button" className="btn-ghost mx-auto mt-2 flex text-xs" onClick={() => setRequested(null)}>
           Back to current step
         </button>
+      )}
+      {inner && (
+        <div className="mt-3 ml-2 border-l-4 border-done pl-3">
+          <button type="button" className="mb-2 cursor-pointer text-sm text-muted hover:underline" onClick={() => ui.openPanel({ taskId: inner.id, stepId: null })}>
+            Inside: {inner.title}
+          </button>
+          <StepMap key={inner.id} box={inner} />
+        </div>
       )}
     </div>
   );
@@ -126,8 +148,9 @@ function AddStep({
   );
 }
 
-function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
+function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: NodeView; expanded: boolean; onToggle: () => void }) {
   const { app, ui, timer, chime } = useApp();
+  const inner = node.subtask;
   const { flashStepId } = useStore(timer.store);
   const { state } = useAppView();
   const [asking, setAsking] = useState(false);
@@ -153,7 +176,7 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
   return (
     <div className="relative">
       <div
-        className={`flex h-32 w-32 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash}`}
+        className={`flex h-32 w-32 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash} ${inner ? STACKED : ""}`}
         draggable={open}
         onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, `${box.id}|${node.stepId}`)}
         onDragOver={(event) => open && event.dataTransfer.types.includes(DRAG_TYPE) && event.preventDefault()}
@@ -167,7 +190,8 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
           type="button"
           className="flex min-h-0 w-full flex-1 cursor-pointer items-start gap-1 overflow-hidden text-left text-sm leading-snug font-medium"
           title={node.title}
-          onClick={() => ui.openPanel(ids)}
+          aria-expanded={inner ? expanded : undefined}
+          onClick={() => (inner ? onToggle() : ui.openPanel(ids))}
         >
           {node.state === "locked" && (
             <span className="mt-0.5 shrink-0" title="Comes after an unfinished step">
@@ -181,6 +205,16 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
           {node.hasDetails && <FileText size={13} className="mt-0.5 shrink-0 text-muted" />}
         </button>
 
+        {inner && (
+          <>
+            <div className="my-1 h-1 overflow-hidden rounded-full bg-line">
+              <div className="h-full bg-done" style={{ width: `${(inner.done / inner.total) * 100}%` }} />
+            </div>
+            <div className="text-xs text-muted">
+              {inner.done} of {inner.total} · {expanded ? "close" : "open"}
+            </div>
+          </>
+        )}
         {node.state === "done" && <div className="text-xs text-done">done</div>}
         {node.waitingLabel && (
           <div className="truncate text-xs text-wait" title={node.waitingLabel}>
@@ -193,7 +227,7 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
             <button type="button" className="btn-done px-2 py-0.5 text-xs" onClick={() => void app.dispatch({ type: "step.finish", ...ids })}>
               Done
             </button>
-            {node.state === "ready" && (
+            {node.state === "ready" && !inner && (
               <>
                 <button
                   type="button"

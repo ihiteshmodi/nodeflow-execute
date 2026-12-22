@@ -108,6 +108,7 @@ function TaskBox({ box }: { box: TaskBoxView }) {
           <Star size={16} fill={box.starred ? "currentColor" : "none"} />
         </button>
         <h2 className="min-w-0 font-semibold break-words">
+          {box.parentTitle && <span className="font-normal text-muted">{box.parentTitle} › </span>}
           <button type="button" className="cursor-pointer text-left hover:underline" onClick={() => ui.openPanel({ taskId: box.id, stepId: null })}>
             {box.title}
           </button>
@@ -169,6 +170,7 @@ function PickUp() {
             <span>{task.title}</span>
             <span className="text-xs text-muted">
               {task.category}
+              {task.parent && ` · in ${task.parent}`}
               {task.steps > 0 && ` · ${task.steps} ${task.steps === 1 ? "step" : "steps"}`}
             </span>
           </button>

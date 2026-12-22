@@ -115,9 +115,9 @@ describe("steps and tasks", () => {
   const offered = (app: World, search: string) => addable(app.state, app.task("Fix the gate").id, search).map((c) => c.title);
 
   it.each([
-    ["meghalaya", ["Book a cab", "Buy rubber socks"]],
+    ["meghalaya", ["Water gear for Meghalaya", "Book a cab", "Buy rubber socks"]],
     ["trips", ["Book a cab"]],
-    ["water gear", ["Buy rubber socks"]],
+    ["water gear", ["Water gear for Meghalaya", "Buy rubber socks"]],
     ["lakshadweep", []],
   ])("offers the steps whose category or task name has %j", (search, titles) => {
     const app = loose("Fix the gate");

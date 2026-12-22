@@ -53,11 +53,11 @@ Feature: Steps and tasks
     Then <offered> is offered
 
     Examples:
-      | word          | offered                             |
-      | "meghalaya"   | "Book a cab" and "Buy rubber socks" |
-      | "trips"       | "Book a cab"                        |
-      | "water gear"  | "Buy rubber socks"                  |
-      | "lakshadweep" | nothing                             |
+      | word          | offered                                                              |
+      | "meghalaya"   | the task "Water gear for Meghalaya", "Book a cab" and "Buy rubber socks" |
+      | "trips"       | "Book a cab"                                                         |
+      | "water gear"  | the task "Water gear for Meghalaya" and "Buy rubber socks"           |
+      | "lakshadweep" | nothing                                                              |
 
   Scenario: Steps with the word in their title are offered first
     Given the loose step "Book a cab" is in the category "Trips Meghalaya"

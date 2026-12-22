@@ -10,15 +10,19 @@ export function freeTarget(name: string, category: string): PomodoroTarget | nul
   return label ? { key: `free:${label}`, itemType: "free", label, ...(category ? { category } : {}) } : null;
 }
 
-const pickedTasks = (state: AppState) =>
-  state.tasks
+const pickedTasks = (state: AppState) => {
+  const picked = state.tasks
     .filter((t) => ["doing", "waiting"].includes(taskStatus(t)))
     .sort((a, b) => Number(b.starred) - Number(a.starred));
+  // A task inside one that is in progress can be worked on there too.
+  const inside = picked.flatMap((t) => t.steps.flatMap((s) => state.tasks.filter((c) => c.id === s.subtaskId && !c.pickedOn)));
+  return [...picked, ...inside];
+};
 
 // The next steps of one picked-up task.
 function taskTargets(task: AppState["tasks"][number]): PomodoroTarget[] {
   return task.steps
-    .filter((s) => s.state === "ready")
+    .filter((s) => s.state === "ready" && s.subtaskId === undefined)
     .map((s) => ({ key: `${task.id}:${s.id}`, itemType: "task" as const, label: s.title, taskName: sessionGroup(task, s.title), stepId: s.id }));
 }
 

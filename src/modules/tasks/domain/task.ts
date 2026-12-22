@@ -11,6 +11,7 @@ export interface Step {
   details: string;
   links: string[];
   category?: string; // kept from the loose step it was, when it differs from the task's
+  subtaskId?: string; // the task this card stands for; its title and state follow that task
   note?: string; // what it is waiting for
   waitingSince?: string; // ISO; kept after it is done, for the waiting report
   doneAt?: string;

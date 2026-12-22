@@ -85,7 +85,13 @@ export function StepPicker({
               <button type="button" className="popover-item" onClick={() => (candidate.from === null ? take(candidate) : setMoving(candidate))}>
                 <span>{candidate.title}</span>
                 <span className="text-xs text-muted">
-                  {candidate.from === null ? candidate.category : candidate.from === candidate.title ? "on its own task" : `in “${candidate.from}”`}
+                  {candidate.from === null
+                    ? candidate.steps
+                      ? `task · ${candidate.steps} ${candidate.steps === 1 ? "step" : "steps"}`
+                      : candidate.category
+                    : candidate.from === candidate.title
+                      ? "on its own task"
+                      : `in “${candidate.from}”`}
                 </span>
               </button>
             </li>
