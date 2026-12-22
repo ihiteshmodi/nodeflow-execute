@@ -90,6 +90,22 @@ export function presentWindow(state: AppState, today: string, panel: { taskId: s
 
 export type WindowView = NonNullable<ReturnType<typeof presentWindow>>;
 
+// The unfinished tasks an item or a step can be moved into.
+export function moveTargets(state: AppState, taskId: string, search: string) {
+  const wanted = search.trim().toLowerCase();
+  const named = (t: { title: string }) => Number(t.title.toLowerCase().includes(wanted));
+  return state.tasks
+    .filter((t) => t.id !== taskId && !t.doneOn && isProject(t) && `${t.title} ${t.category}`.toLowerCase().includes(wanted))
+    .map(({ id, title, category }) => ({ id, title, category }))
+    .sort((a, b) => named(b) - named(a) || a.title.localeCompare(b.title));
+}
+
+// It becomes the last step of the task it moves into. `stepId` is null for a loose step.
+export function moveToTask(state: AppState, targetId: string, taskId: string, stepId: string | null): Action {
+  const target = state.tasks.find((t) => t.id === targetId)!;
+  return { type: "step.take", taskId: targetId, sourceId: taskId, sourceStepId: stepId, after: lastSteps(target.steps), before: [] };
+}
+
 export interface ItemFields {
   title: string;
   details: string;

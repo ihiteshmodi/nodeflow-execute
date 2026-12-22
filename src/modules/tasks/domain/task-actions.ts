@@ -149,12 +149,14 @@ function make(tasks: Task[], sourceIds: string[], name: string, ctx: TaskContext
 // A task left with no steps disappears.
 function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>, ctx: TaskContext): Task[] {
   const target = find(tasks, action.taskId);
-  const source = find(tasks, action.sourceId);
+  // An item picked up on its own is still just a step: it moves whole, with the notes and links kept on it.
+  const source = asLoose(find(tasks, action.sourceId));
+  const sourceStepId = isLoose(source) ? null : action.sourceStepId;
   if (source.id === target.id) throw new ActionError(`That step is already part of "${target.title}"`);
   if (isLoose(target)) throw new ActionError(`Pick up "${target.title}" first`);
   const add = (step: graph.NewStep) => graph.addStep(target.steps, step, action.after, action.before, action.rowAfter);
 
-  if (action.sourceStepId === null && !isLoose(source)) {
+  if (sourceStepId === null && !isLoose(source)) {
     requireNesting(tasks, target, source);
     const card = { id: ctx.newId(), title: source.title, details: "", links: [], subtaskId: source.id };
     return replace(tasks, withSteps(target, add(card), ctx.today));
@@ -162,11 +164,11 @@ function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>,
 
   let step: Step;
   let remaining: Step[] = [];
-  if (action.sourceStepId === null) {
+  if (sourceStepId === null) {
     if (source.doneOn) throw new ActionError(`"${source.title}" is already finished`);
     step = withOwnStep(source, ctx.newId()).steps[0];
   } else {
-    const found = graph.requireStep(source.steps, action.sourceStepId);
+    const found = graph.requireStep(source.steps, sourceStepId);
     if (isCard(found)) requireNesting(tasks.filter((t) => t.id !== source.id), target, find(tasks, found.subtaskId!));
     step = { ...found, category: found.category ?? source.category };
     remaining = graph.deleteStep(source.steps, found.id);

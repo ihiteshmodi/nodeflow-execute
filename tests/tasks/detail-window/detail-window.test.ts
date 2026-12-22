@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { presentBacklog } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
-import { itemActions, pendingSave, presentWindow, type ItemFields } from "@/modules/tasks/detail-window/window-presenter";
+import { itemActions, moveTargets, moveToTask, pendingSave, presentWindow, type ItemFields } from "@/modules/tasks/detail-window/window-presenter";
 import { world } from "../world";
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 
@@ -16,6 +16,63 @@ const listed = (app: World, task: string) => window(app, task).steps.map((s) => 
 const move = (app: World, task: string, step: string, onto: string) =>
   app.act({ type: "step.move", taskId: app.task(task).id, stepId: app.step(task, step).id, ontoId: app.step(task, onto).id });
 const boardRow = (app: World) => presentDashboard(app.state, TODAY, 0).boxes[0].places.flat().map((n) => n.title);
+
+describe("move to task", () => {
+  function advisor() {
+    const app = world();
+    app.given("Build a Hormozi advisor", { steps: ["Read", "Compile"], ordered: true });
+    app.given("Finish Alex");
+    return app;
+  }
+  const offered = (app: World, task: string, search: string) => moveTargets(app.state, app.task(task).id, search).map((t) => t.title);
+  const moveInto = (app: World, target: string, task: string, step?: string) =>
+    app.act(moveToTask(app.state, app.task(target).id, app.task(task).id, window(app, task, step).stepId));
+
+  it.each(["in the backlog", "on the dashboard"])("makes a single step that is %s the last step, notes and all", (where) => {
+    const app = advisor();
+    const id = app.task("Finish Alex").id;
+    app.act({ type: "task.update", taskId: id, title: "Finish Alex", category: "Home", details: "Ask Jeff", links: ["https://a.example"] });
+    if (where === "on the dashboard") app.act({ type: "task.pickUp", taskId: id });
+
+    moveInto(app, "Build a Hormozi advisor", "Finish Alex");
+
+    const steps = app.task("Build a Hormozi advisor").steps;
+    expect(steps.map((s) => s.title)).toEqual(["Read", "Compile", "Finish Alex"]);
+    expect(steps[2]).toMatchObject({ details: "Ask Jeff", links: ["https://a.example"] });
+    expect(steps[2].subtaskId).toBeUndefined();
+    expect(app.state.tasks.map((t) => t.title)).toEqual(["Build a Hormozi advisor"]);
+  });
+
+  it("offers only unfinished tasks, not single steps or the item itself", () => {
+    const app = advisor();
+    app.given("Watch Hormozi video", { picked: true });
+    app.given("Old Hormozi notes", { steps: ["A", "B"] });
+    app.finishStep("Old Hormozi notes", "A");
+    app.finishStep("Old Hormozi notes", "B");
+
+    expect(offered(app, "Finish Alex", "hormozi")).toEqual(["Build a Hormozi advisor"]);
+    expect(offered(app, "Build a Hormozi advisor", "hormozi")).toEqual([]);
+  });
+
+  it("offers the tasks with the word in their name before those matched by category", () => {
+    const app = advisor();
+    app.given("Kashmir trip", { category: "Trips Spiti", steps: ["Pack"] });
+    app.given("Spiti trip", { category: "Trips Spiti", steps: ["Book"] });
+
+    expect(offered(app, "Finish Alex", "spiti")).toEqual(["Spiti trip", "Kashmir trip"]);
+  });
+
+  it("moves a step from one task to another", () => {
+    const app = world();
+    app.given("Trip", { steps: ["Save reels", "Book"] });
+    app.given("Spiti trip", { steps: ["Pack"] });
+
+    moveInto(app, "Spiti trip", "Trip", "Save reels");
+
+    expect(app.task("Spiti trip").steps.map((s) => s.title)).toEqual(["Pack", "Save reels"]);
+    expect(app.task("Trip").steps.map((s) => s.title)).toEqual(["Book"]);
+  });
+});
 
 function trip() {
   const app = world();

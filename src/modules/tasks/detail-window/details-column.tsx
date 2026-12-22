@@ -9,12 +9,13 @@ import type { ItemStatus } from "@/modules/tasks/domain/task";
 import { STATUS_LABELS } from "@/modules/tasks/status-labels";
 import { STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
 import { TimePicker } from "@/modules/tasks/time-picker";
-import { useApp } from "@/shared/composition/app-provider";
+import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { addDays } from "@/shared/calendar/calendar-day";
 import { DayToggles } from "@/shared/ui/day-toggles";
+import { Popover } from "@/shared/ui/popover";
 import { Switch } from "@/shared/ui/switch";
 import { useDraft } from "./use-draft";
-import type { WindowView } from "./window-presenter";
+import { moveTargets, moveToTask, type WindowView } from "./window-presenter";
 
 function Setting({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -87,6 +88,7 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
         </Setting>
       )}
       {isStep && <StepLinks view={view} />}
+      {mode !== "task" && !view.done && view.status !== "done" && <MoveToTask view={view} />}
 
       {view.section && !isStep && <p className="text-xs break-words text-muted">From section: {view.section}</p>}
       {view.parent && !isStep && (
@@ -135,6 +137,37 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
         )}
       </div>
     </aside>
+  );
+}
+
+// Puts this step at the end of a task that already exists.
+function MoveToTask({ view }: { view: WindowView }) {
+  const { app, ui } = useApp();
+  const { state } = useAppView();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const targets = open ? moveTargets(state, view.taskId, search) : [];
+  const label = view.mode === "step" ? "Move to another task" : "Move to task";
+
+  async function move(targetId: string) {
+    setOpen(false);
+    // The item's own window may be gone afterwards, so the task it landed in opens.
+    if (await app.dispatch(moveToTask(app.store.get().state, targetId, view.taskId, view.stepId))) ui.openPanel({ taskId: targetId, stepId: null });
+  }
+
+  return (
+    <Setting label="Task">
+      <Popover label={label} buttonClass="btn-ghost py-0.5 text-xs" buttonContent={label} align="right" open={open} onOpenChange={setOpen}>
+        <input autoFocus className="field mb-1" placeholder="Search tasks" aria-label="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {targets.length === 0 && <p className="px-3 py-2 text-sm text-muted">No task found.</p>}
+        {targets.map((task) => (
+          <button key={task.id} type="button" className="popover-item break-words" onClick={() => void move(task.id)}>
+            <span>{task.title}</span>
+            <span className="text-xs text-muted">{task.category}</span>
+          </button>
+        ))}
+      </Popover>
+    </Setting>
   );
 }
 

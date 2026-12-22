@@ -76,3 +76,26 @@ Feature: One window for a task or a step
     Then the dashboard shows it
     When "On Dashboard" is switched off
     Then it is back in the backlog with its finished steps still finished
+
+  Scenario Outline: Move a single step into a task that already exists
+    Given "Finish Alex" has notes and is <where>
+    And the task "Build a Hormozi advisor" has 2 steps
+    When "hormozi" is typed under "Move to task" and the task is picked
+    Then "Finish Alex" is its last step, notes and all
+    And it is no longer on its own
+
+    Examples:
+      | where            |
+      | in the backlog   |
+      | on the dashboard |
+
+  Scenario: Only tasks are offered
+    Given the single step "Watch Hormozi video" and the finished task "Old Hormozi notes"
+    When "hormozi" is typed under "Move to task"
+    Then neither is offered
+
+  Scenario: Move a step from one task to another
+    Given "Trip" holds "Save reels" and "Book"
+    When "Save reels" is moved to "Spiti trip"
+    Then "Spiti trip" ends with "Save reels"
+    And "Trip" holds only "Book"
