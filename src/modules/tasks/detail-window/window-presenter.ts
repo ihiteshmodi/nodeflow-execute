@@ -106,6 +106,22 @@ export function moveToTask(state: AppState, targetId: string, taskId: string, st
   return { type: "step.take", taskId: targetId, sourceId: taskId, sourceStepId: stepId, after: lastSteps(target.steps), before: [] };
 }
 
+// The name to offer as a new task: what was typed, unless an unfinished task, or the step itself, already has it.
+export function newTaskName(state: AppState, itemTitle: string, search: string) {
+  const name = search.trim();
+  const same = (title: string) => title.toLowerCase() === name.toLowerCase();
+  if (!name || same(itemTitle) || state.tasks.some((t) => !t.doneOn && isProject(t) && same(t.title))) return null;
+  return name;
+}
+
+// The new task takes the step's category.
+export const moveToNewTask = (taskId: string, stepId: string | null, title: string): Action => ({
+  type: "task.add",
+  title,
+  category: "",
+  steps: [{ taskId, stepId }],
+});
+
 export interface ItemFields {
   title: string;
   details: string;

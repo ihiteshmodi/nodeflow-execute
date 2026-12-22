@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clearedFilters, statusSummary, toggleStatus } from "@/modules/tasks/backlog/backlog-filters";
 import { presentBacklog, type Sort } from "@/modules/tasks/backlog/backlog-presenter";
-import { newItem } from "@/modules/tasks/backlog/new-item";
+import { existingSteps, newItem, stepFor } from "@/modules/tasks/backlog/new-item";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
 import type { ItemStatus } from "@/modules/tasks/domain/task";
 import { world } from "../world";
@@ -183,9 +183,9 @@ describe("backlog filters", () => {
 });
 
 describe("new task or step", () => {
-  const draft = { title: "Host dinner", category: "Home", steps: "", when: null, date: "", repeat: "none" as const, days: [], monthDay: 1 };
+  const draft = { title: "Host dinner", category: "Home", steps: [], when: null, date: "", repeat: "none" as const, days: [], monthDay: 1 };
 
-  it("adds a single step when no steps are typed", () => {
+  it("adds a single step when no steps are added", () => {
     const app = world();
 
     app.act(newItem(draft, TODAY));
@@ -193,12 +193,51 @@ describe("new task or step", () => {
     expect(app.task("Host dinner")).toMatchObject({ category: "Home", steps: [] });
   });
 
-  it("makes a task from the typed steps, in that order", () => {
+  it("makes a task from the added steps, in that order", () => {
     const app = world();
 
-    app.act(newItem({ ...draft, steps: "Buy\n\n Cook \n" }, TODAY));
+    app.act(newItem({ ...draft, steps: [{ title: "Buy" }, { title: "Cook" }] }, TODAY));
 
     expect(app.states("Host dinner")).toEqual({ Buy: "ready", Cook: "locked" });
+  });
+
+  it("offers existing unfinished steps, saying which task holds them", () => {
+    const app = world();
+    app.given("Buy latch");
+    app.given("Buy rope", { picked: true });
+    app.given("Buy paint");
+    app.act({ type: "task.finish", taskId: app.task("Buy paint").id });
+    app.given("Trip", { steps: ["Buy tickets", "Pack"] });
+
+    const offered = existingSteps(app.state, "buy", []);
+
+    expect(offered.map((s) => [s.title, s.from])).toEqual([
+      ["Buy latch", null],
+      ["Buy rope", null],
+      ["Buy tickets", "Trip"],
+    ]);
+    expect(existingSteps(app.state, "buy", offered.slice(0, 2)).map((s) => s.title)).toEqual(["Buy tickets"]);
+  });
+
+  it("picks the existing step when its exact name is typed, else adds a new one", () => {
+    const app = world();
+    app.given("Buy latch");
+
+    expect(stepFor(app.state, " buy LATCH ", [])).toMatchObject({ title: "Buy latch", ref: { stepId: null } });
+    expect(stepFor(app.state, "Buy a latch", [])).toEqual({ title: "Buy a latch" });
+    expect(stepFor(app.state, "  ", [])).toBeNull();
+  });
+
+  it("moves existing steps into the new task, mixed with new ones", () => {
+    const app = world();
+    app.given("Trip", { steps: ["Save reels", "Book"], picked: true });
+    const [reels] = existingSteps(app.state, "reels", []);
+
+    app.act(newItem({ ...draft, title: "Spiti", steps: [{ title: "Pack" }, reels] }, TODAY));
+
+    expect(app.task("Spiti").steps.map((s) => s.title)).toEqual(["Pack", "Save reels"]);
+    expect(app.task("Trip").steps.map((s) => s.title)).toEqual(["Book"]);
+    expect(app.task("Spiti").pickedOn).toBe(TODAY);
   });
 
   it("dates it for tomorrow", () => {

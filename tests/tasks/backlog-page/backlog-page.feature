@@ -69,6 +69,23 @@ Feature: A calm backlog page
     When "On Dashboard" is pressed in the Tasks view
     Then "Packing" is listed
 
+  Scenario: Search the steps that already exist
+    Given the step "Buy latch" and the task "Trip" holding "Buy tickets"
+    When "buy" is typed in the step box of "+ New Task / Step"
+    Then "Buy latch" and "Buy tickets" are offered
+    And "Buy tickets" is marked as already in "Trip"
+
+  Scenario: Use an existing step in a new task
+    Given the task "Trip" holds "Save reels" and "Book"
+    When the task "Spiti" is added with the new step "Pack" and the existing step "Save reels"
+    Then "Spiti" holds "Pack" then "Save reels"
+    And "Trip" holds only "Book"
+
+  Scenario: Typing the exact name of a step picks that step
+    Given the step "Buy latch"
+    When "buy latch" is typed and Enter is pressed
+    Then the existing "Buy latch" is chosen, not a second one
+
   Scenario: Sort by time
     Given steps taking 30 min, 5 min and no time
     When Sort is "Time"

@@ -24,10 +24,13 @@ export interface ImportedTask {
 
 type OnTask = { taskId: string };
 type OnStep = OnTask & { stepId: string };
+// A step that already exists; `stepId` is null for a loose one.
+export type StepRef = { taskId: string; stepId: string | null };
 
 export type TaskAction =
   // `steps` makes it a task, done in the order given.
-  | { type: "task.add"; title: string; category: string; details?: string; steps?: string[]; scheduledFor?: string | null; repeat?: Recurrence | null }
+  // A step given by reference already exists, and moves into the new task.
+  | { type: "task.add"; title: string; category: string; details?: string; steps?: (string | StepRef)[]; scheduledFor?: string | null; repeat?: Recurrence | null }
   | ({ type: "task.update"; title: string; category: string; details: string; links: string[] } & OnTask)
   | ({ type: "task.schedule"; scheduledFor: string | null; repeat: Recurrence | null } & OnTask)
   | ({ type: "task.delete" } & OnTask)
@@ -145,40 +148,93 @@ function make(tasks: Task[], sourceIds: string[], name: string, ctx: TaskContext
   return [...tasks.filter((t) => !gone.has(t.id)), made];
 }
 
-// Moves a loose step, a step of another task, or a whole task (as one card) into a task.
-// A task left with no steps disappears.
-function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>, ctx: TaskContext): Task[] {
-  const target = find(tasks, action.taskId);
+// Takes one step, or a loose one, out of wherever it is. A task left with no steps goes.
+function lift(tasks: Task[], sourceId: string, stepId: string | null, ctx: TaskContext) {
   // An item picked up on its own is still just a step: it moves whole, with the notes and links kept on it.
-  const source = asLoose(find(tasks, action.sourceId));
-  const sourceStepId = isLoose(source) ? null : action.sourceStepId;
-  if (source.id === target.id) throw new ActionError(`That step is already part of "${target.title}"`);
-  if (isLoose(target)) throw new ActionError(`Pick up "${target.title}" first`);
-  const add = (step: graph.NewStep) => graph.addStep(target.steps, step, action.after, action.before, action.rowAfter);
-
-  if (sourceStepId === null && !isLoose(source)) {
-    requireNesting(tasks, target, source);
-    const card = { id: ctx.newId(), title: source.title, details: "", links: [], subtaskId: source.id };
-    return replace(tasks, withSteps(target, add(card), ctx.today));
-  }
-
+  const source = asLoose(find(tasks, sourceId));
   let step: Step;
   let remaining: Step[] = [];
-  if (sourceStepId === null) {
+  if (isLoose(source)) {
     if (source.doneOn) throw new ActionError(`"${source.title}" is already finished`);
     step = withOwnStep(source, ctx.newId()).steps[0];
   } else {
-    const found = graph.requireStep(source.steps, sourceStepId);
-    if (isCard(found)) requireNesting(tasks.filter((t) => t.id !== source.id), target, find(tasks, found.subtaskId!));
+    const found = graph.requireStep(source.steps, stepId!);
     step = { ...found, category: found.category ?? source.category };
     remaining = graph.deleteStep(source.steps, found.id);
     if (!remaining.length) step = { ...step, ...withComments(joinComments(source.comments, found.comments)) };
   }
+  const rest = remaining.length ? replace(tasks, withSteps(source, remaining, ctx.today)) : tasks.filter((t) => t.id !== source.id);
+  return { step, rest, sources: remaining.length ? [] : source.sources, group: source.group };
+}
 
-  const steps = add(step);
-  const sources = remaining.length ? target.sources : [...target.sources, ...source.sources];
-  const next = replace(tasks, withSteps({ ...target, sources }, steps, ctx.today));
-  return remaining.length ? replace(next, withSteps(source, remaining, ctx.today)) : next.filter((t) => t.id !== source.id);
+// Moves a loose step, a step of another task, or a whole task (as one card) into a task.
+function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>, ctx: TaskContext): Task[] {
+  const target = find(tasks, action.taskId);
+  const source = asLoose(find(tasks, action.sourceId));
+  if (source.id === target.id) throw new ActionError(`That step is already part of "${target.title}"`);
+  if (isLoose(target)) throw new ActionError(`Pick up "${target.title}" first`);
+  const add = (step: graph.NewStep) => graph.addStep(target.steps, step, action.after, action.before, action.rowAfter);
+
+  if (action.sourceStepId === null && !isLoose(source)) {
+    requireNesting(tasks, target, source);
+    const card = { id: ctx.newId(), title: source.title, details: "", links: [], subtaskId: source.id };
+    return replace(tasks, withSteps(target, add(card), ctx.today));
+  }
+  if (!isLoose(source)) {
+    const found = graph.requireStep(source.steps, action.sourceStepId!);
+    if (isCard(found)) requireNesting(tasks.filter((t) => t.id !== source.id), target, find(tasks, found.subtaskId!));
+  }
+
+  const { step, rest, sources } = lift(tasks, action.sourceId, action.sourceStepId, ctx);
+  return replace(rest, withSteps({ ...target, sources: [...target.sources, ...sources] }, add(step), ctx.today));
+}
+
+// A new task, from typed step names and from steps that already exist, in the order given.
+function add(tasks: Task[], action: Extract<TaskAction, { type: "task.add" }>, ctx: TaskContext): Task[] {
+  const entries = action.steps ?? [];
+  const gathering = entries.some((entry) => typeof entry !== "string");
+  // A name typed while gathering existing steps stands as it is; otherwise a day word at its end dates the task.
+  const typed = named(action.title, "A task");
+  const parsed = gathering ? { title: typed, scheduledFor: null } : parseTitle(typed, ctx.today);
+  const title = named(parsed.title, "A task");
+
+  let rest = tasks;
+  let showing = false;
+  let sources: string[] = [];
+  let group: Group | undefined;
+  const parts: graph.NewStep[] = [];
+  for (const entry of entries) {
+    if (typeof entry === "string") {
+      if (entry.trim()) parts.push(blankStep(ctx.newId(), entry.trim()));
+      continue;
+    }
+    const owner = find(tasks, entry.taskId);
+    const holder = parentOf(tasks, owner.id);
+    const picked = owner.steps.find((s) => s.id === entry.stepId);
+    if (picked && isCard(picked)) throw new ActionError(`"${picked.title}" is a task, so it cannot be a step here`);
+    showing ||= onBoard(owner) || (holder !== undefined && onBoard(holder));
+    const lifted = lift(rest, entry.taskId, entry.stepId, ctx);
+    rest = lifted.rest;
+    sources = [...sources, ...lifted.sources];
+    group ??= lifted.group;
+    parts.push(lifted.step);
+  }
+  if (gathering && parts.length === 1 && parts[0].title === title) throw new ActionError("Give the task a name different from its step");
+
+  const steps = parts.reduce<Step[]>((done, step) => graph.addStep(done, step, done.slice(-1).map((s) => s.id), []), []);
+  // With no category chosen, the task takes that of its first step, and that step's own pool.
+  const inherited = !action.category.trim() && gathering;
+  const made: Task = {
+    ...blankTask(ctx, title, inherited ? (parts[0].category ?? "") : action.category),
+    ...when(action.scheduledFor ?? parsed.scheduledFor, action.repeat ?? null, ctx.today),
+    ...(inherited && group && { group }),
+    // What was on the dashboard stays on it.
+    ...(showing && { pickedOn: ctx.today }),
+    steps,
+    sources,
+    details: action.details?.trim() ?? "",
+  };
+  return [...rest, made];
 }
 
 function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext): Task[] {
@@ -257,8 +313,12 @@ function swapBoxes(tasks: Task[], taskId: string, withId: string): Task[] {
   );
 }
 
-// A box just picked up joins at the end; a box just starred jumps to the top.
+// A box just picked up, or made with work from the dashboard, joins at the end; a box just starred jumps to the top.
 function placed(before: Task[], after: Task[], action: TaskAction): Task[] {
+  if (action.type === "task.add") {
+    const made = after.find((t) => onBoard(t) && !before.some((b) => b.id === t.id));
+    return made ? arrange(after, [...boardOrder(before).map((t) => t.id), made.id]) : after;
+  }
   if (action.type !== "task.pickUp" && !(action.type === "task.star" && action.starred)) return after;
   const others = boardOrder(before)
     .map((t) => t.id)
@@ -516,17 +576,8 @@ export function applyTaskAction(tasks: Task[], action: TaskAction, ctx: TaskCont
 
 function applyToTasks(tasks: Task[], action: TaskAction, ctx: TaskContext): Task[] {
   switch (action.type) {
-    case "task.add": {
-      const parsed = parseTitle(named(action.title, "A task"), ctx.today);
-      const next = when(action.scheduledFor ?? parsed.scheduledFor, action.repeat ?? null, ctx.today);
-      const task = blankTask(ctx, named(parsed.title, "A task"), action.category);
-      const titles = (action.steps ?? []).map((title) => title.trim()).filter(Boolean);
-      const steps = titles.reduce<Step[]>(
-        (done, title) => graph.addStep(done, blankStep(ctx.newId(), title), done.slice(-1).map((s) => s.id), []),
-        [],
-      );
-      return [...tasks, { ...task, ...next, steps, details: action.details?.trim() ?? "" }];
-    }
+    case "task.add":
+      return placed(tasks, add(tasks, action, ctx), action);
     case "tasks.setStatus":
       return setStatus(tasks, action, ctx);
     case "task.make":

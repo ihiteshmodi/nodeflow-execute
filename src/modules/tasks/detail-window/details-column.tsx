@@ -15,7 +15,7 @@ import { DayToggles } from "@/shared/ui/day-toggles";
 import { Popover } from "@/shared/ui/popover";
 import { Switch } from "@/shared/ui/switch";
 import { useDraft } from "./use-draft";
-import { moveTargets, moveToTask, type WindowView } from "./window-presenter";
+import { moveTargets, moveToNewTask, moveToTask, newTaskName, type WindowView } from "./window-presenter";
 
 function Setting({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -147,6 +147,7 @@ function MoveToTask({ view }: { view: WindowView }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const targets = open ? moveTargets(state, view.taskId, search) : [];
+  const name = open ? newTaskName(state, view.title, search) : null;
   const label = view.mode === "step" ? "Move to another task" : "Move to task";
 
   async function move(targetId: string) {
@@ -155,17 +156,29 @@ function MoveToTask({ view }: { view: WindowView }) {
     if (await app.dispatch(moveToTask(app.store.get().state, targetId, view.taskId, view.stepId))) ui.openPanel({ taskId: targetId, stepId: null });
   }
 
+  async function create(title: string) {
+    setOpen(false);
+    if (!(await app.dispatch(moveToNewTask(view.taskId, view.stepId, title)))) return;
+    const { tasks } = app.store.get().state;
+    ui.openPanel({ taskId: tasks[tasks.length - 1].id, stepId: null });
+  }
+
   return (
     <Setting label="Task">
       <Popover label={label} buttonClass="btn-ghost py-0.5 text-xs" buttonContent={label} align="right" open={open} onOpenChange={setOpen}>
         <input autoFocus className="field mb-1" placeholder="Search tasks" aria-label="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} />
-        {targets.length === 0 && <p className="px-3 py-2 text-sm text-muted">No task found.</p>}
+        {targets.length === 0 && !name && <p className="px-3 py-2 text-sm text-muted">No task found.</p>}
         {targets.map((task) => (
           <button key={task.id} type="button" className="popover-item break-words" onClick={() => void move(task.id)}>
             <span>{task.title}</span>
             <span className="text-xs text-muted">{task.category}</span>
           </button>
         ))}
+        {name && (
+          <button type="button" className="popover-item border-t border-line break-words text-done" onClick={() => void create(name)}>
+            + Create task &ldquo;{name}&rdquo; and move this step into it
+          </button>
+        )}
       </Popover>
     </Setting>
   );
@@ -206,6 +219,7 @@ function Schedule({ view }: { view: WindowView }) {
   // A choice that still needs a day is kept here until one is picked.
   const [pending, setPending] = useState<RepeatOption | null>(null);
   const [picking, setPicking] = useState(false);
+  const [shown, setShown] = useState(false);
   const option = pending ?? repeat;
   const tomorrow = addDays(today, 1);
   const other = scheduledFor !== null && scheduledFor !== today && scheduledFor !== tomorrow;
@@ -215,6 +229,17 @@ function Schedule({ view }: { view: WindowView }) {
     void app.dispatch({ type: "task.schedule", taskId, scheduledFor: date, repeat: repeatRule(next, choice, today) });
   };
   const chip = (on: boolean) => `pill cursor-pointer ${on ? "border-ready bg-ready/20" : "border-line text-muted"}`;
+
+  // Most items have no date, so the controls stay out of the way until asked for.
+  if (!shown && scheduledFor === null && repeat === "none") {
+    return (
+      <Setting label="Date and repeat">
+        <button type="button" className="cursor-pointer text-xs text-muted underline hover:text-ink" onClick={() => setShown(true)}>
+          Schedule
+        </button>
+      </Setting>
+    );
+  }
 
   return (
     <div className="space-y-2">

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { presentBacklog } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
-import { itemActions, moveTargets, moveToTask, pendingSave, presentWindow, type ItemFields } from "@/modules/tasks/detail-window/window-presenter";
+import { itemActions, moveTargets, moveToNewTask, moveToTask, newTaskName, pendingSave, presentWindow, type ItemFields } from "@/modules/tasks/detail-window/window-presenter";
 import { world } from "../world";
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 
@@ -71,6 +71,72 @@ describe("move to task", () => {
 
     expect(app.task("Spiti trip").steps.map((s) => s.title)).toEqual(["Pack", "Save reels"]);
     expect(app.task("Trip").steps.map((s) => s.title)).toEqual(["Book"]);
+  });
+});
+
+describe("create the task while moving", () => {
+  const create = (app: World, title: string, task: string, step?: string) =>
+    app.act(moveToNewTask(app.task(task).id, window(app, task, step).stepId, title));
+  const boxTitles = (app: World) => presentDashboard(app.state, TODAY, 0).boxes.map((b) => b.title);
+
+  it.each([
+    ["in the backlog", []],
+    ["on the dashboard", ["Exercise app"]],
+  ])("holds the step that was %s, with its notes, and one undo takes it back", (where, boxes) => {
+    const app = world();
+    app.given("Exercise app update", { category: "Health" });
+    const id = app.task("Exercise app update").id;
+    app.act({ type: "task.update", taskId: id, title: "Exercise app update", category: "Health", details: "Fix the timer", links: [] });
+    if (where === "on the dashboard") app.act({ type: "task.pickUp", taskId: id });
+
+    create(app, "Exercise app", "Exercise app update");
+
+    expect(app.task("Exercise app")).toMatchObject({ category: "Health", steps: [{ title: "Exercise app update", details: "Fix the timer", state: "ready" }] });
+    expect(boxTitles(app)).toEqual(boxes);
+
+    app.act({ type: "undo" });
+    expect(app.state.tasks.map((t) => t.title)).toEqual(["Exercise app update"]);
+  });
+
+  it("puts the new task's box last", () => {
+    const app = world();
+    app.given("Trip", { steps: ["Book"], picked: true });
+    app.given("Exercise app update", { picked: true });
+
+    create(app, "Exercise app", "Exercise app update");
+
+    expect(boxTitles(app)).toEqual(["Trip", "Exercise app"]);
+  });
+
+  it("takes a step out of the task it was in", () => {
+    const app = world();
+    app.given("Trip", { steps: ["Save reels", "Book"] });
+
+    create(app, "Spiti trip", "Trip", "Save reels");
+
+    expect(app.task("Spiti trip").steps.map((s) => s.title)).toEqual(["Save reels"]);
+    expect(app.task("Trip").steps.map((s) => s.title)).toEqual(["Book"]);
+  });
+
+  it("refuses the step's own name, which would make it a single step", () => {
+    const app = world();
+    app.given("Exercise app update");
+
+    expect(() => create(app, "Exercise app update", "Exercise app update")).toThrow(/different from its step/);
+  });
+
+  it.each([
+    ["Exercise", "Exercise"],
+    ["  Exercise app  ", "Exercise app"],
+    ["build a hormozi advisor", null],
+    ["exercise app update", null],
+    ["   ", null],
+  ])("offers to create from %j: %j", (typed, offered) => {
+    const app = world();
+    app.given("Build a Hormozi advisor", { steps: ["Read"] });
+    app.given("Exercise routine", { steps: ["Stretch"] });
+
+    expect(newTaskName(app.state, "Exercise app update", typed)).toBe(offered);
   });
 });
 

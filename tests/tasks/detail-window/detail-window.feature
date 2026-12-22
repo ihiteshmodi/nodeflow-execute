@@ -94,6 +94,30 @@ Feature: One window for a task or a step
     When "hormozi" is typed under "Move to task"
     Then neither is offered
 
+  Scenario Outline: Create the task while moving
+    Given the step "Exercise app update" is <where>
+    And no task is called "Exercise app"
+    When "Exercise app" is typed under "Move to task" and "Create task" is picked
+    Then the task "Exercise app" holds "Exercise app update"
+    And it is <shown> the dashboard
+    And one undo puts the step back
+
+    Examples:
+      | where            | shown  |
+      | in the backlog   | not on |
+      | on the dashboard | on     |
+
+  Scenario: Create a task for a step that is already in one
+    Given "Trip" holds "Save reels" and "Book"
+    When "Save reels" is moved into the new task "Spiti trip"
+    Then "Spiti trip" holds "Save reels"
+    And "Trip" holds only "Book"
+
+  Scenario: No second task of the same name
+    Given the task "Build a Hormozi advisor"
+    When "build a hormozi advisor" or the step's own name is typed under "Move to task"
+    Then "Create task" is not offered
+
   Scenario: Move a step from one task to another
     Given "Trip" holds "Save reels" and "Book"
     When "Save reels" is moved to "Spiti trip"
