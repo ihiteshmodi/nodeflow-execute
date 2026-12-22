@@ -25,7 +25,7 @@ const make = (app: World, title: string, ...steps: string[]) =>
 const pickUp = (app: World, title: string) => app.act({ type: "task.pickUp", taskId: app.task(title).id });
 const boxes = (app: World) => presentDashboard(app.state, TODAY, 0).boxes;
 const section = (app: World, name: "steps" | "tasks", done = false) =>
-  presentBacklog(app.state, TODAY, { section: name, status: done ? "done" : "open" }).groups.flatMap((g) => g.rows);
+  presentBacklog(app.state, TODAY, { section: name, statuses: done ? ["done"] : undefined }).groups.flatMap((g) => g.rows);
 const inOrder = (app: World, task: string) => boxes(app).find((b) => b.title === task)!.places.map((p) => p.map((n) => n.title));
 
 // Picks a candidate the way the "+ step" box does, as the last step of a task.

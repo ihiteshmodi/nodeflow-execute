@@ -15,15 +15,37 @@ Feature: A calm backlog page
     When "+ New Task / Step" is used with the name "Host dinner" and the steps "Buy", "Cook"
     Then "Host dinner" is a task with those 2 steps
 
-  Scenario: Filter by status
+  Scenario: The list starts with everything not done
     Given one Open, one Waiting, one Blocked and one Done step
-    When Status is "Blocked"
-    Then only the Blocked step is shown
+    Then Open, Waiting and Blocked are ticked in the status menu
+    And the Open, Waiting and Blocked steps are shown
 
-  Scenario: Open includes waiting and blocked
+  Scenario: Open means only open
     Given one Open, one Waiting, one Blocked and one Done step
-    When Status is "Open"
-    Then the Open, Waiting and Blocked steps are shown
+    When only Open is ticked
+    Then only the Open step is shown
+
+  Scenario: Tick several statuses
+    Given one Open, one Waiting, one Blocked and one Done step
+    When Blocked and Done are ticked
+    Then the Blocked and Done steps are shown
+
+  Scenario: Clear the status filter
+    Given only Blocked is ticked
+    When "Clear" is used in the status menu
+    Then nothing is ticked, the button reads "Status: All"
+    And the Open, Waiting, Blocked and Done steps are shown
+
+  Scenario: A finished task inside a listed task is not listed twice
+    Given a finished task inside an open task
+    When every status is shown
+    Then the Tasks view lists only the outer task
+
+  Scenario: Clear all filters
+    Given a search, a category, "In a task" and only Blocked are set
+    When "Clear all" is used
+    Then the search, category, "Show" and status filters are empty
+    And Focus or Extra Time and the sort order stay as they were
 
   Scenario: Sort by time
     Given steps taking 30 min, 5 min and no time

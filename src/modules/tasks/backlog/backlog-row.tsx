@@ -3,7 +3,8 @@
 import { ChevronDown, ChevronRight, MessageSquare, MoreHorizontal } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { GROUP_LABELS, type Group } from "@/modules/tasks/domain/groups";
-import { STATUS_LABELS, STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
+import { STATUS_LABELS } from "@/modules/tasks/status-labels";
+import { STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
 import { TimePicker } from "@/modules/tasks/time-picker";
 import { useApp } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
@@ -15,17 +16,16 @@ export const other = (group: Group): Group => (group === "extra" ? "focus" : "ex
 export function Row({
   row,
   section,
-  done,
   selected,
   onSelect,
 }: {
   row: BacklogRow;
   section: BacklogSection;
-  done: boolean;
   selected: boolean;
   onSelect: (on: boolean) => void;
 }) {
   const { app, ui } = useApp();
+  const done = row.status === "done";
   const [open, setOpen] = useState(false);
   const show = () => ui.openPanel({ taskId: row.taskId, stepId: row.stepId });
   const onDashboard = (on: boolean) => void app.dispatch({ type: on ? "task.pickUp" : "task.putBack", taskId: row.taskId });

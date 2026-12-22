@@ -5,9 +5,9 @@ import { categoryGroup, groupOf, type Group, type GroupFilter } from "@/modules/
 import type { ItemStatus, Step, Task } from "@/modules/tasks/domain/task";
 import type { AppState } from "@/modules/state/app-state";
 import { formatDay, localDate } from "@/shared/calendar/calendar-day";
+import { NOT_DONE } from "./backlog-filters";
 
 export type BacklogSection = "steps" | "tasks";
-export type StatusFilter = ItemStatus; // "open" takes in waiting and blocked
 export type Sort = "recent" | "name" | "time";
 
 export const looseStatus = (task: Task): ItemStatus => (task.doneOn ? "done" : task.blocked ? "blocked" : task.waiting ? "waiting" : "open");
@@ -42,6 +42,7 @@ function entryRow(task: Task, group: Group, today: string) {
     assigned: false, // a step inside a task, which the dashboard switch and the group belong to
     switchable: true,
     status: looseStatus(task),
+    within: null as ItemStatus | null, // Tasks view: the status of the task holding this one
     reason: task.blocked?.note ?? task.waiting?.note ?? null,
     steps: task.steps.length,
     stepsDone: task.steps.filter((s) => s.state === "done").length,
@@ -117,23 +118,28 @@ function insideOf(task: Task, tasks: Task[]): Inside[] {
 }
 
 // Every step, loose or not; or the tasks built from them, each listed inside the task that holds it.
-function rows(state: AppState, section: BacklogSection, done: boolean, today: string): BacklogRow[] {
+function rows(state: AppState, section: BacklogSection, today: string): BacklogRow[] {
   return state.tasks.flatMap((task) => {
-    const finished = task.doneOn !== null;
     const group = groupOf(task, state.extraCategories);
     const parent = parentOf(state.tasks, task.id);
     if (section === "tasks") {
-      const listedInParent = parent !== undefined && (parent.doneOn !== null) === done;
-      if (isLoose(task) || finished !== done || listedInParent) return [];
+      if (isLoose(task)) return [];
       const inside = insideOf(task, state.tasks);
       const names = inside.flatMap((i) => [i.title, ...(i.task?.inside.map((s) => s.title) ?? [])]);
       const row = entryRow(task, group, today);
-      return [{ ...row, task: true, status: projectStatus(task, state.tasks), inside, text: [row.text, ...names].join(" ") }];
+      const within = parent ? projectStatus(parent, state.tasks) : null;
+      return [{ ...row, task: true, status: projectStatus(task, state.tasks), within, inside, text: [row.text, ...names].join(" ") }];
     }
-    if (isLoose(task)) return finished === done ? [entryRow(task, group, today)] : [];
+    if (isLoose(task)) return [entryRow(task, group, today)];
     const path = parent ? `${parent.title} › ${task.title}` : task.title;
-    return task.steps.filter((s) => !isCard(s) && (s.state === "done") === done).map((s) => stepRow(task, s, group, path, today));
+    return task.steps.filter((s) => !isCard(s)).map((s) => stepRow(task, s, group, path, today));
   });
+}
+
+// A task inside a listed task is reached through it, so it gets no line of its own.
+function withStatus(list: BacklogRow[], statuses: ItemStatus[]) {
+  const wants = (status: ItemStatus) => statuses.length === 0 || statuses.includes(status);
+  return list.filter((r) => wants(r.status) && !(r.within && wants(r.within)));
 }
 
 export type Membership = "all" | "free" | "tasked";
@@ -158,31 +164,34 @@ export function presentBacklog(
     taskId?: string; // narrows "tasked" to one task
     category?: string | null;
     search?: string;
-    status?: StatusFilter;
+    statuses?: ItemStatus[]; // none shows every status
     sort?: Sort;
   } = {},
 ) {
   const wanted = options.search?.trim().toLowerCase() ?? "";
   const group = options.group ?? "all";
   const section = options.section ?? "steps";
-  const status = options.status ?? "open";
+  const statuses = options.statuses ?? NOT_DONE;
   const membership = section === "steps" ? (options.membership ?? "all") : "all";
   const inPool = (list: BacklogRow[]) => list.filter((r) => group === "all" || r.group === group);
-  const inGroup = inPool(rows(state, section, status === "done", today));
-  const listed = inGroup.filter(
-    (r) =>
-      (status === "open" || r.status === status) &&
-      (membership === "all" || (membership === "free" ? !r.assigned : r.assigned && (!options.taskId || r.taskId === options.taskId))),
+  const inGroup = inPool(rows(state, section, today));
+  const listed = withStatus(inGroup, statuses).filter(
+    (r) => membership === "all" || (membership === "free" ? !r.assigned : r.assigned && (!options.taskId || r.taskId === options.taskId)),
   );
   const names = [...new Set(listed.map((r) => r.category))].sort();
   const shown = listed.filter((r) => (!options.category || r.category === options.category) && r.text.toLowerCase().includes(wanted));
-  const titles = new Map(inGroup.filter((r) => r.assigned).map((r) => [r.taskId, r.taskTitle!]));
+  // Choices follow only done or not done, so that ticking one status does not drop the chosen task from the list.
+  const showsDone = statuses.length === 0 || statuses.includes("done");
+  const showsNotDone = statuses.length === 0 || statuses.some((s) => s !== "done");
+  const titles = new Map(
+    inGroup.filter((r) => r.assigned && (r.status === "done" ? showsDone : showsNotDone)).map((r) => [r.taskId, r.taskTitle!]),
+  );
   const position = new Map(state.tasks.map((t, i) => [t.id, i]));
 
   return {
     totals: {
-      tasks: inPool(rows(state, "tasks", false, today)).length,
-      steps: inPool(rows(state, "steps", false, today)).length,
+      tasks: withStatus(inPool(rows(state, "tasks", today)), NOT_DONE).length,
+      steps: withStatus(inPool(rows(state, "steps", today)), NOT_DONE).length,
     },
     tasks: [...titles].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title)),
     categories: names.map((name) => ({ name, count: listed.filter((r) => r.category === name).length })),

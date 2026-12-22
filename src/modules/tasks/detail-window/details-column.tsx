@@ -6,7 +6,8 @@ import { REPEAT_OPTIONS, repeatRule, type RepeatOption } from "@/modules/tasks/b
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
 import { formatMinutes } from "@/modules/tasks/domain/minutes";
 import type { ItemStatus } from "@/modules/tasks/domain/task";
-import { STATUS_LABELS, STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
+import { STATUS_LABELS } from "@/modules/tasks/status-labels";
+import { STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
 import { TimePicker } from "@/modules/tasks/time-picker";
 import { useApp } from "@/shared/composition/app-provider";
 import { addDays } from "@/shared/calendar/calendar-day";

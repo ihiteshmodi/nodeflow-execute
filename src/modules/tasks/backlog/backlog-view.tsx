@@ -5,10 +5,13 @@ import { useState } from "react";
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
 import { formatMinutes, PRESET_MINUTES } from "@/modules/tasks/domain/minutes";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
-import { STATUS_LABELS } from "@/modules/tasks/status-select";
+import type { ItemStatus } from "@/modules/tasks/domain/task";
+import { STATUS_LABELS } from "@/modules/tasks/status-labels";
 import { TimePicker } from "@/modules/tasks/time-picker";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
-import { presentBacklog, type BacklogSection, type Membership, type Sort, type StatusFilter } from "./backlog-presenter";
+import { Popover } from "@/shared/ui/popover";
+import { clearedFilters, startingFilters, statusSummary, toggleStatus, type BacklogFilters } from "./backlog-filters";
+import { presentBacklog, type BacklogSection, type Membership, type Sort } from "./backlog-presenter";
 import { other, Row } from "./backlog-row";
 import { NewItemForm } from "./new-item-form";
 
@@ -21,23 +24,21 @@ export function BacklogView() {
   const { state, today } = useAppView();
   const { group } = useStore(ui.store);
   const [section, setSection] = useState<BacklogSection>("steps");
-  const [category, setCategory] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("open");
+  const [filters, setFilters] = useState(startingFilters);
+  const { search, category, statuses, membership, taskId } = filters;
+  const [statusOpen, setStatusOpen] = useState(false);
   const [sort, setSort] = useState<Sort>("recent");
-  const [membership, setMembership] = useState<Membership>("all");
-  const [taskId, setTaskId] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [taskName, setTaskName] = useState("");
   const [folded, setFolded] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
-  const view = presentBacklog(state, today, { section, group, membership, taskId, category, search, status, sort });
+  const view = presentBacklog(state, today, { section, group, membership, taskId, category, search, statuses, sort });
   // The selection survives a change of filter; steps since finished or gone drop out of it.
   const open = presentBacklog(state, today, { section: "steps" }).groups.flatMap((g) => g.rows);
   const selected = chosen.flatMap((key) => open.filter((row) => row.key === key));
   // Rows in a folded category are out of sight, so "Select all" leaves them alone.
-  const shownRows = view.groups.filter((g) => !folded.includes(g.category)).flatMap((g) => g.rows);
-  const done = status === "done";
+  const shownRows = view.groups.filter((g) => !folded.includes(g.category)).flatMap((g) => g.rows).filter((row) => row.status !== "done");
+  const narrow = (change: Partial<BacklogFilters>) => setFilters((current) => ({ ...current, ...change }));
 
   async function make() {
     if (!(await app.dispatch({ type: "task.make", sourceIds: selected.map((row) => row.taskId), title: taskName }))) return;
@@ -52,9 +53,7 @@ export function BacklogView() {
 
   function filterMembership(value: string) {
     const [next, task = ""] = value.split(":");
-    setMembership(next as Membership);
-    setTaskId(task);
-    setCategory(null);
+    narrow({ membership: next as Membership, taskId: task, category: null });
   }
 
   return (
@@ -72,7 +71,7 @@ export function BacklogView() {
       <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Filters">
         <label className="relative min-w-32 flex-1">
           <Search size={14} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-muted" />
-          <input className={`${compact} w-full pr-2 pl-8 placeholder:text-muted`} placeholder="Search backlog, tasks, or steps..." aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className={`${compact} w-full pr-2 pl-8 placeholder:text-muted`} placeholder="Search backlog, tasks, or steps..." aria-label="Search" value={search} onChange={(e) => narrow({ search: e.target.value })} />
         </label>
         <GroupSwitch />
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="View">
@@ -84,14 +83,14 @@ export function BacklogView() {
               className={`cursor-pointer rounded-md px-2.5 py-1 text-xs ${section === key ? "bg-done font-medium text-black" : "text-muted hover:text-ink"}`}
               onClick={() => {
                 setSection(key);
-                setCategory(null);
+                narrow({ category: null });
               }}
             >
               {key === "steps" ? "Steps" : "Tasks"}
             </button>
           ))}
         </div>
-        <select className={select} aria-label="Category" value={category ?? ""} onChange={(e) => setCategory(e.target.value || null)}>
+        <select className={select} aria-label="Category" value={category ?? ""} onChange={(e) => narrow({ category: e.target.value || null })}>
           <option value="">Category: All</option>
           {view.categories.map((c) => (
             <option key={c.name} value={c.name}>
@@ -99,21 +98,32 @@ export function BacklogView() {
             </option>
           ))}
         </select>
-        <select
-          className={select}
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as StatusFilter);
-            setCategory(null);
-          }}
+        <Popover
+          label={`Status: ${statusSummary(statuses)}`}
+          buttonClass={`${compact} inline-flex cursor-pointer items-center gap-1 px-2`}
+          buttonContent={
+            <>
+              Status: {statusSummary(statuses)} <ChevronDown size={12} />
+            </>
+          }
+          open={statusOpen}
+          onOpenChange={setStatusOpen}
         >
-          {(Object.keys(STATUS_LABELS) as StatusFilter[]).map((key) => (
-            <option key={key} value={key}>
-              Status: {STATUS_LABELS[key]}
-            </option>
+          {(Object.keys(STATUS_LABELS) as ItemStatus[]).map((key) => (
+            <label key={key} className="popover-item flex-row items-center gap-2">
+              <input
+                type="checkbox"
+                className="accent-ready"
+                checked={statuses.includes(key)}
+                onChange={() => narrow({ statuses: toggleStatus(statuses, key), category: null })}
+              />
+              {STATUS_LABELS[key]}
+            </label>
           ))}
-        </select>
+          <button type="button" className="popover-item border-t border-line text-muted" onClick={() => narrow({ statuses: [], category: null })}>
+            Clear
+          </button>
+        </Popover>
         <select className={select} aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           {(Object.keys(SORT_LABELS) as Sort[]).map((key) => (
             <option key={key} value={key}>
@@ -137,6 +147,9 @@ export function BacklogView() {
             )}
           </select>
         )}
+        <button type="button" className="btn-ghost py-1 text-xs" onClick={() => setFilters(clearedFilters)}>
+          Clear all
+        </button>
       </div>
 
       {section === "steps" && selected.length > 0 && (
@@ -170,7 +183,7 @@ export function BacklogView() {
         </div>
       )}
 
-      {section === "steps" && !done && shownRows.length > 0 && (
+      {section === "steps" && shownRows.length > 0 && (
         <label className="flex cursor-pointer items-center gap-2 px-3 text-xs text-muted">
           <input
             type="checkbox"
@@ -219,7 +232,6 @@ export function BacklogView() {
                     key={row.key}
                     row={row}
                     section={section}
-                    done={done}
                     selected={chosen.includes(row.key)}
                     // Ticking order is the order the steps are done in.
                     onSelect={(on) => setChosen(on ? [...chosen, row.key] : chosen.filter((key) => key !== row.key))}

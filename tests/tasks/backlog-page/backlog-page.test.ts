@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { presentBacklog, type Sort, type StatusFilter } from "@/modules/tasks/backlog/backlog-presenter";
+import { clearedFilters, statusSummary, toggleStatus } from "@/modules/tasks/backlog/backlog-filters";
+import { presentBacklog, type Sort } from "@/modules/tasks/backlog/backlog-presenter";
 import { newItem } from "@/modules/tasks/backlog/new-item";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
+import type { ItemStatus } from "@/modules/tasks/domain/task";
 import { world } from "../world";
 
 const TODAY = "2026-12-22";
@@ -33,17 +35,44 @@ describe("backlog page", () => {
     expect(view(app, { group: "focus" }).totals).toEqual({ tasks: 2, steps: 5 });
   });
 
-  it.each<[StatusFilter, string[]]>([
-    ["open", ["Blocked one", "Waiting one", "Open one"]],
-    ["waiting", ["Waiting one"]],
-    ["blocked", ["Blocked one"]],
-    ["done", ["Done one"]],
-  ])("shows the %s steps", (status, expected) => {
-    expect(titles(fourStatuses(), { status, sort: "recent" })).toEqual(expected);
+  it.each<[string, ItemStatus[] | undefined, string[]]>([
+    ["everything not done to start with", undefined, ["Blocked one", "Open one", "Waiting one"]],
+    ["only open", ["open"], ["Open one"]],
+    ["only waiting", ["waiting"], ["Waiting one"]],
+    ["only blocked", ["blocked"], ["Blocked one"]],
+    ["only done", ["done"], ["Done one"]],
+    ["several at once", ["blocked", "done"], ["Blocked one", "Done one"]],
+    ["everything when nothing is ticked", [], ["Blocked one", "Done one", "Open one", "Waiting one"]],
+  ])("shows %s", (_, statuses, expected) => {
+    expect(titles(fourStatuses(), { statuses, sort: "name" })).toEqual(expected);
   });
 
   it("shows why a row is blocked", () => {
-    expect(rows(fourStatuses(), { status: "blocked" })[0]).toMatchObject({ status: "blocked", reason: "Office closed" });
+    expect(rows(fourStatuses(), { statuses: ["blocked"] })[0]).toMatchObject({ status: "blocked", reason: "Office closed" });
+  });
+
+  // "Trip" holds "Book" and the task "Packing".
+  function nested() {
+    const app = world();
+    app.given("Trip", { steps: ["Book"] });
+    app.given("Packing", { steps: ["Shirts"] });
+    app.act({ type: "step.take", taskId: app.task("Trip").id, sourceId: app.task("Packing").id, sourceStepId: null, after: [], before: [] });
+    return app;
+  }
+
+  it("does not list a finished task twice when its parent is listed", () => {
+    const app = nested();
+    app.finishStep("Packing", "Shirts");
+
+    expect(titles(app, { section: "tasks", statuses: [] })).toEqual(["Trip"]);
+    expect(titles(app, { section: "tasks", statuses: ["done"] })).toEqual(["Packing"]);
+  });
+
+  it("lists an inner task on its own when its parent is filtered out", () => {
+    const app = nested();
+    app.act({ type: "tasks.setStatus", taskId: app.task("Trip").id, stepId: app.step("Trip", "Book").id, status: "blocked" });
+
+    expect(titles(app, { section: "tasks", statuses: ["open"] })).toEqual(["Packing"]);
   });
 
   it.each<[Sort, string[]]>([
@@ -89,6 +118,30 @@ describe("backlog page", () => {
     const later = presentBacklog(app.state, "2026-12-26").groups[0].rows[0];
 
     expect(later.idle).toBe(4);
+  });
+});
+
+describe("backlog filters", () => {
+  it("ticks and unticks a status", () => {
+    expect(toggleStatus(["open"], "done")).toEqual(["open", "done"]);
+    expect(toggleStatus(["open", "done"], "open")).toEqual(["done"]);
+  });
+
+  it.each<[ItemStatus[], string]>([
+    [[], "All"],
+    [["done", "blocked", "waiting", "open"], "All"],
+    [["blocked", "open", "waiting"], "Not done"],
+    [["done", "open"], "Open, Done"],
+    [["blocked"], "Blocked"],
+    [["done", "open", "blocked"], "3 ticked"],
+  ])("names the ticks %j as %s", (statuses, name) => {
+    expect(statusSummary(statuses)).toBe(name);
+  });
+
+  it("shows everything, done too, after Clear all", () => {
+    const app = fourStatuses();
+
+    expect(titles(app, { ...clearedFilters, sort: "name" })).toEqual(["Blocked one", "Done one", "Open one", "Waiting one"]);
   });
 });
 

@@ -1,8 +1,8 @@
 "use client";
 
 import type { ItemStatus } from "@/modules/tasks/domain/task";
+import { STATUS_LABELS } from "@/modules/tasks/status-labels";
 
-export const STATUS_LABELS: Record<ItemStatus, string> = { open: "Open", waiting: "Waiting", blocked: "Blocked", done: "Done" };
 export const STATUS_STYLES: Record<ItemStatus, string> = {
   open: "border-line text-muted",
   waiting: "border-wait text-wait",
