@@ -17,3 +17,9 @@ export function daysBetween(from: string, to: string): number {
 export function weekdayOf(date: string): number {
   return new Date(toUtcMs(date)).getUTCDay();
 }
+
+// The user's local calendar day, used for "today" when a request arrives.
+export function localDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
