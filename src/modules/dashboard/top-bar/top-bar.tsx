@@ -29,18 +29,18 @@ export function TopBar() {
   };
 
   return (
-    <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-line bg-bg px-5">
-      <div className="flex items-center gap-5">
+    <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-line bg-bg px-3 xl:gap-4 xl:px-5">
+      <div className="flex items-center gap-2 xl:gap-5">
         <span className="hidden text-sm font-bold tracking-widest whitespace-nowrap 2xl:inline">NODEFLOW EXECUTE</span>
         <span className="text-sm font-bold tracking-widest 2xl:hidden" title="NodeFlow Execute">
           NFE
         </span>
-        <nav className="flex gap-1 text-sm">
+        <nav className="flex text-xs xl:gap-1 xl:text-sm">
           {TABS.map((tab) => (
             <Link
               key={tab.href}
               href={tab.href}
-              className={`rounded-lg px-2.5 py-1.5 ${pathname === tab.href ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
+              className={`rounded-lg px-1.5 py-1.5 xl:px-2.5 ${pathname === tab.href ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
             >
               {tab.label}
             </Link>
@@ -50,7 +50,7 @@ export function TopBar() {
 
       <PomodoroWidget />
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 xl:gap-2">
         <button
           type="button"
           aria-pressed={readyOnly}
@@ -60,7 +60,7 @@ export function TopBar() {
           {pills.ready} Ready
         </button>
         <button type="button" className="pill cursor-pointer border-ready/50 text-ready" onClick={() => ui.openReview("queue")}>
-          {pills.waiting} Waiting on Agent
+          {pills.waiting} Waiting<span className="hidden xl:inline">on Agent</span>
         </button>
         <button
           type="button"
@@ -70,7 +70,7 @@ export function TopBar() {
           {pills.delayed} Delayed
         </button>
         <button type="button" className="pill cursor-pointer border-wait/50 text-wait" onClick={() => ui.setQuickOpen(true)}>
-          ⚡ {pills.quick} Quick
+          ⚡ {pills.quick}<span className="hidden xl:inline">Quick</span>
         </button>
       </div>
 

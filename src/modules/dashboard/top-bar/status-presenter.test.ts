@@ -1,21 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, type Action } from "@/modules/state/actions";
-import { emptyState, type AppState } from "@/modules/state/app-state";
+import { buildState as build, newPipeline as create } from "@/modules/state/test-support";
 import { presentStatus } from "./status-presenter";
 
 const TODAY = "2026-12-22";
-
-function build(actions: ((state: AppState) => Action)[], today = TODAY): AppState {
-  let n = 0;
-  const ctx = { today, now: `${today}T09:00:00.000Z`, newId: () => `id-${++n}` };
-  return actions.reduce((state, action) => applyAction(state, action(state), ctx), emptyState());
-}
-
-const create = (title: string, ...steps: string[]) => (): Action => ({
-  type: "pipeline.create",
-  title,
-  steps: steps.map((step, i) => ({ title: step, dependsOn: i === 0 ? [] : [i - 1] })),
-});
 
 describe("status pills", () => {
   it("counts ready and initiated steps, delayed pipelines and due quick tasks", () => {

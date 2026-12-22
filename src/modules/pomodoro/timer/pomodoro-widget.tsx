@@ -23,10 +23,10 @@ export function PomodoroWidget() {
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-1.5 xl:gap-3">
       <div className="min-w-0 text-right">
         <div className={`text-2xl font-semibold tabular-nums ${view.running ? "text-done" : ""}`}>{view.clock}</div>
-        <div className="max-w-52 truncate text-xs text-muted" title={view.subtitle}>
+        <div className="max-w-24 truncate text-xs text-muted xl:max-w-52" title={view.subtitle}>
           {view.subtitle}
         </div>
       </div>

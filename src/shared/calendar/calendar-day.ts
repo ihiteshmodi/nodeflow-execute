@@ -18,6 +18,14 @@ export function weekdayOf(date: string): number {
   return new Date(toUtcMs(date)).getUTCDay();
 }
 
+// "Fri 25 Dec", independent of the machine's locale.
+export function formatDay(date: string): string {
+  const d = new Date(toUtcMs(date));
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()];
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
+  return `${weekday} ${d.getUTCDate()} ${month}`;
+}
+
 // The user's local calendar day, used for "today" when a request arrives.
 export function localDate(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
