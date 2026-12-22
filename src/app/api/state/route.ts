@@ -1,8 +1,9 @@
+import { connection } from "next/server";
 import { stateService } from "@/shared/composition/state";
 
-export const dynamic = "force-dynamic";
-
 export async function GET(): Promise<Response> {
+  // Read state per request, never at build time. Kept outside try so the catch cannot swallow Next's prerender signal.
+  await connection();
   try {
     return Response.json(await stateService.getState());
   } catch (error) {

@@ -1,8 +1,6 @@
 import { ActionError, type Action } from "@/modules/state/actions";
 import { stateService } from "@/shared/composition/state";
 
-export const dynamic = "force-dynamic";
-
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
   try {
