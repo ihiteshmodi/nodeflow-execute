@@ -1,7 +1,10 @@
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import type { Group } from "./groups";
 
-export type StepState = "locked" | "ready" | "waiting" | "done";
+export type StepState = "locked" | "ready" | "waiting" | "blocked" | "done";
+
+// The status a person sets; "open" covers both next and locked.
+export type ItemStatus = "open" | "waiting" | "blocked" | "done";
 
 export interface Step {
   id: string;
@@ -13,7 +16,8 @@ export interface Step {
   category?: string; // kept from the loose step it was, when it differs from the task's
   subtaskId?: string; // the task this card stands for; its title and state follow that task
   minutes?: number; // how long it is expected to take
-  note?: string; // what it is waiting for
+  strict?: boolean; // needs the earlier steps done; otherwise waiting or blocked ones hold nothing back
+  note?: string; // what it is waiting for, or why it is blocked
   waitingSince?: string; // ISO; kept after it is done, for the waiting report
   doneAt?: string;
 }
@@ -33,7 +37,8 @@ export interface Task {
   starred: boolean;
   rank?: number; // its place among the boxes in progress
   minutes?: number; // for a loose step; inside a task each step has its own
-  waiting: { note: string; since: string } | null; // only for a loose step saved by an earlier version
+  waiting: { note?: string; since: string } | null; // only for a loose step
+  blocked?: { note?: string } | null; // only for a loose step
   createdOn: string;
   lastTouchedOn: string;
   scheduledFor: string | null;

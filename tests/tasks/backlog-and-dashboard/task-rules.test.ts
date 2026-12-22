@@ -57,7 +57,9 @@ describe("backlog and dashboard rules", () => {
 
     app.act({ type: "step.wait", ...draft(), note: "Agent is writing" });
     expect(app.step("Update CV", "Draft summary")).toMatchObject({ state: "waiting", note: "Agent is writing" });
-    expect(taskStatus(app.task("Update CV"))).toBe("waiting");
+    // Waiting holds nothing back, so the task still has something to work on.
+    expect(app.states("Update CV").Publish).toBe("ready");
+    expect(taskStatus(app.task("Update CV"))).toBe("doing");
 
     app.finishStep("Update CV", "Draft summary");
     expect(app.states("Update CV").Publish).toBe("ready");

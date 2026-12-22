@@ -3,41 +3,65 @@ import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
 import { boardOrder } from "@/modules/tasks/domain/board";
 import { holdsTasks, isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
-import { lastSteps } from "@/modules/tasks/domain/step-graph";
+import { placesOf } from "@/modules/tasks/domain/places";
+import { isStuck, lastSteps } from "@/modules/tasks/domain/step-graph";
 import { taskStatus, type Step, type StepState, type Task } from "@/modules/tasks/domain/task";
-import { placesOf } from "@/modules/tasks/task-map/step-places";
+import { homeView } from "@/modules/tasks/task-map/step-places";
 import type { AppState } from "@/modules/state/app-state";
 import { timeAgo } from "@/shared/calendar/time-ago";
 
-export type DashboardFilter = "all" | "waiting" | "untouched";
+export type DashboardFilter = "all" | "waiting" | "blocked" | "untouched";
 
 export interface NodeView {
   stepId: string;
   title: string;
   state: StepState;
-  waitingLabel: string | null;
+  stuckLabel: string | null; // why it is waiting or blocked
+  orderNote: string | null; // what is still stuck before it, or what it needs first
   hasDetails: boolean;
   dependsOn: string[];
   swapLeft: string | null; // the card each arrow trades places with
   swapRight: string | null;
   minutes: number | null;
+  doneAt: string | null;
   subtask: TaskBoxView | null; // set when this card stands for a whole task
 }
 
-const waitingLabel = (note: string | undefined, since: string | undefined, now: number) =>
-  ["waiting", note, since ? timeAgo(since, now) : null].filter(Boolean).join(" · ");
+function stuckLabel(step: Step, now: number) {
+  if (!isStuck(step)) return null;
+  const since = step.state === "waiting" && step.waitingSince ? timeAgo(step.waitingSince, now) : null;
+  return [step.state, step.note, since].filter(Boolean).join(" · ");
+}
 
-function stepNode(step: Step, now: number): NodeView {
+// Every step before this one, nearest first.
+function earlier(step: Step, byId: Map<string, Step>, seen = new Set<string>()): Step[] {
+  const direct = step.dependsOn.filter((id) => !seen.has(id)).map((id) => byId.get(id)!);
+  direct.forEach((s) => seen.add(s.id));
+  return [...direct, ...direct.flatMap((s) => earlier(s, byId, seen))];
+}
+
+function orderNote(step: Step, byId: Map<string, Step>) {
+  if (step.state !== "ready" && !(step.state === "locked" && step.strict)) return null;
+  const open = earlier(step, byId).filter((s) => s.state !== "done");
+  const stuck = open.find(isStuck);
+  if (step.state === "ready") return stuck ? `${stuck.title} still ${stuck.state}` : null;
+  const needed = stuck ?? open[0];
+  return needed ? `needs ${needed.title}` : null;
+}
+
+function stepNode(step: Step, byId: Map<string, Step>, now: number): NodeView {
   return {
     stepId: step.id,
     title: step.title,
     state: step.state,
-    waitingLabel: step.state === "waiting" ? waitingLabel(step.note, step.waitingSince, now) : null,
+    stuckLabel: stuckLabel(step, now),
+    orderNote: orderNote(step, byId),
     hasDetails: Boolean(step.details || step.links.length),
     dependsOn: step.dependsOn,
     swapLeft: null,
     swapRight: null,
     minutes: step.minutes ?? null,
+    doneAt: step.doneAt ?? null,
     subtask: null,
   };
 }
@@ -55,16 +79,19 @@ function withArrows(places: NodeView[][]) {
 }
 
 function box(task: Task, state: AppState, today: string, now: number): TaskBox {
+  const byId = new Map(task.steps.map((s) => [s.id, s]));
   const places = withArrows(
     placesOf(task.steps).map((place) =>
       place.map((step) => {
         const behind = state.tasks.find((t) => t.id === step.subtaskId);
-        return { ...stepNode(step, now), subtask: behind ? box(behind, state, today, now) : null };
+        return { ...stepNode(step, byId, now), subtask: behind ? box(behind, state, today, now) : null };
       }),
     ),
   );
   const unfinished = places.findIndex((place) => place.some((n) => n.state !== "done"));
   const days = daysUntouched(task, today);
+  const count = (status: "waiting" | "blocked") =>
+    places.flat().reduce((sum, n) => sum + (n.state === status ? 1 : 0) + (n.subtask?.[status] ?? 0), 0);
   return {
     id: task.id,
     title: task.title,
@@ -74,9 +101,11 @@ function box(task: Task, state: AppState, today: string, now: number): TaskBox {
     starred: task.starred,
     done: task.steps.filter((s) => s.state === "done").length,
     total: task.steps.length,
-    waiting: places.some((place) => place.some((n) => n.state === "waiting" || n.subtask?.waiting)),
+    waiting: count("waiting"),
+    blocked: count("blocked"),
     untouched: days >= STALE_AFTER_DAYS ? days : null,
     places,
+    home: homeView(places),
     lastSteps: lastSteps(task.steps),
     current: unfinished === -1 ? places.length - 1 : unfinished,
   };
@@ -91,9 +120,11 @@ interface TaskBox {
   starred: boolean;
   done: number;
   total: number;
-  waiting: boolean;
+  waiting: number;
+  blocked: number;
   untouched: number | null;
   places: NodeView[][];
+  home: ReturnType<typeof homeView<NodeView>>;
   lastSteps: string[];
   current: number;
 }
@@ -105,7 +136,7 @@ const brief = ({ id, title, category }: Task) => ({ id, title, category });
 // Focus steps that belong to no task and can be done now, quickest first; untimed ones follow.
 function quickWins(state: AppState, today: string) {
   return state.tasks
-    .filter((t) => isLoose(t) && !t.doneOn && !t.pickedOn && (!t.scheduledFor || t.scheduledFor <= today))
+    .filter((t) => isLoose(t) && !t.doneOn && !t.pickedOn && !t.waiting && !t.blocked && (!t.scheduledFor || t.scheduledFor <= today))
     .filter((t) => groupOf(t, state.extraCategories) === "focus")
     .sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity))
     .map((t) => ({ ...brief(t), minutes: t.minutes ?? null }));
@@ -115,13 +146,15 @@ export function presentDashboard(state: AppState, today: string, now: number, fi
   const picked = boardOrder(state.tasks);
   const all = picked.map((t) => box(t, state, today, now));
   const waiting = all.filter((b) => b.waiting);
+  const blocked = all.filter((b) => b.blocked);
   const untouched = all.filter((b) => b.untouched !== null);
+  const filtered = { all, waiting, blocked, untouched };
 
   return {
     order: picked.map(({ id, title }) => ({ id, title })),
     quickWins: quickWins(state, today),
-    boxes: filter === "waiting" ? waiting : filter === "untouched" ? untouched : all,
-    counts: { waiting: waiting.length, untouched: untouched.length },
+    boxes: filtered[filter],
+    counts: { waiting: waiting.length, blocked: blocked.length, untouched: untouched.length },
     finished: state.tasks.filter((t) => finishedToday(t, today)).map((t) => ({ ...brief(t), repeats: t.repeat !== null })),
     due: state.tasks.filter((t) => isDue(t, today)).map(brief),
   };

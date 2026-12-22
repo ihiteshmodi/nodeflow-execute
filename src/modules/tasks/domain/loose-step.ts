@@ -15,16 +15,24 @@ export const blankStep = (id: string, title: string, details = "", links: string
 export function withOwnStep(task: Task, stepId: string, doneAt?: string): Task {
   let step: Step = { ...blankStep(stepId, task.title, task.details, task.links), category: task.category, ...(task.minutes && { minutes: task.minutes }) };
   if (task.doneOn) step = { ...step, state: "done", doneAt };
+  else if (task.blocked) step = { ...step, state: "blocked", note: task.blocked.note };
   else if (task.waiting) step = { ...step, state: "waiting", note: task.waiting.note, waitingSince: task.waiting.since };
-  return { ...task, steps: [step], details: "", links: [], waiting: null };
+  return { ...task, steps: [step], details: "", links: [], waiting: null, blocked: undefined };
 }
+
+// The waiting or blocked state of a step, as a loose step keeps it.
+export const stuckFields = (step: Step): Pick<Task, "waiting" | "blocked"> => ({
+  waiting: step.state === "waiting" ? { note: step.note, since: step.waitingSince! } : null,
+  blocked: step.state === "blocked" ? { note: step.note } : undefined,
+});
 
 // The reverse, for a task that is still nothing more than its one untouched step.
 export function asLoose(task: Task): Task {
   const [step, ...others] = task.steps;
-  if (!step || others.length || step.title !== task.title || step.state !== "ready") return task;
+  if (!step || others.length || step.title !== task.title || step.state === "done" || step.state === "locked") return task;
   return {
     ...task,
+    ...stuckFields(step),
     steps: [],
     minutes: step.minutes,
     details: [task.details, step.details].filter(Boolean).join("\n"),

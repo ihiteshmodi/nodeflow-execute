@@ -5,9 +5,9 @@ import { parseTitle, schedule } from "./schedule";
 import { categoryGroup, type Group } from "./groups";
 import { arrange, boardOrder, onBoard } from "./board";
 import { holdsTasks, isCard, parentOf, requireNesting } from "./nesting";
-import { asLoose, blankStep, isLoose, withOwnStep } from "./loose-step";
+import { asLoose, blankStep, isLoose, stuckFields, withOwnStep } from "./loose-step";
 import * as graph from "./step-graph";
-import type { Step, Task } from "./task";
+import type { ItemStatus, Step, Task } from "./task";
 
 export const MAX_STARS = 3;
 
@@ -25,8 +25,10 @@ type OnTask = { taskId: string };
 type OnStep = OnTask & { stepId: string };
 
 export type TaskAction =
-  | { type: "task.add"; title: string; category: string; details?: string; scheduledFor?: string | null; repeat?: Recurrence | null }
+  // `steps` makes it a task, done in the order given.
+  | { type: "task.add"; title: string; category: string; details?: string; steps?: string[]; scheduledFor?: string | null; repeat?: Recurrence | null }
   | ({ type: "task.update"; title: string; category: string; details: string; links: string[] } & OnTask)
+  | ({ type: "task.schedule"; scheduledFor: string | null; repeat: Recurrence | null } & OnTask)
   | ({ type: "task.delete" } & OnTask)
   | ({ type: "task.pickUp" } & OnTask)
   | ({ type: "task.putBack" } & OnTask)
@@ -39,12 +41,16 @@ export type TaskAction =
   | { type: "tasks.renameCategory"; from: string; to: string }
   | { type: "tasks.setGroup"; taskIds: string[]; group: Group | null }
   | { type: "tasks.setMinutes"; items: { taskId: string; stepId: string | null }[]; minutes: number | null }
+  // `stepId` is null for a loose step, or for a whole task.
+  | { type: "tasks.setStatus"; taskId: string; stepId: string | null; status: ItemStatus; note?: string }
   | ({ type: "step.add"; title: string; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
   | ({ type: "step.take"; sourceId: string; sourceStepId: string | null; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
   | ({ type: "step.release" } & OnStep)
   | ({ type: "step.connect"; from: string; to: string } & OnTask)
   | ({ type: "step.disconnect"; from: string; to: string } & OnTask)
   | ({ type: "step.swap"; withId: string } & OnStep)
+  | ({ type: "step.move"; ontoId: string } & OnStep)
+  | ({ type: "step.setStrict"; strict: boolean } & OnStep)
   | ({ type: "step.update"; title: string; details: string; links: string[] } & OnStep)
   | ({ type: "step.wait"; note?: string } & OnStep)
   | ({ type: "step.resume" } & OnStep)
@@ -94,7 +100,7 @@ function blankTask(ctx: TaskContext, title: string, category: string): Task {
 
 // A finished task leaves the dashboard. A repeating one goes back to the backlog for its next day.
 function complete(task: Task, today: string): Task {
-  const rest = { ...task, starred: false, waiting: null, lastTouchedOn: today };
+  const rest = { ...task, starred: false, waiting: null, blocked: undefined, lastTouchedOn: today };
   const next = task.repeat ? nextDueOn(task.repeat, addDays(today, 1)) : null;
   if (!next) return { ...rest, doneOn: today };
   return asLoose({ ...rest, steps: graph.restart(task.steps), pickedOn: null, clearedOn: today, scheduledFor: next });
@@ -181,6 +187,7 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
     details: step.details,
     links: step.links,
     doneOn: step.state === "done" ? ctx.today : null,
+    ...stuckFields(step),
     sources: remaining.length ? [] : source.sources,
   };
   return tasks.flatMap((t) => (t.id === source.id ? [...kept, entry] : [t]));
@@ -267,6 +274,46 @@ function setMinutes(tasks: Task[], items: { taskId: string; stepId: string | nul
   }, tasks);
 }
 
+// A date and a repeat rule, checked together.
+function when(chosen: string | null, repeat: Recurrence | null, today: string) {
+  if (chosen && !/^\d{4}-\d{2}-\d{2}$/.test(chosen)) throw new ActionError(`Not a date: ${chosen}`);
+  const next = schedule(chosen, repeat, today);
+  if (next.repeat && !next.scheduledFor) throw new ActionError("That repeat rule never comes due");
+  return next;
+}
+
+// The one place a status is chosen, for a step or a loose step.
+function setStatus(tasks: Task[], action: Extract<TaskAction, { type: "tasks.setStatus" }>, ctx: TaskContext): Task[] {
+  const { taskId, stepId, status } = action;
+  const note = action.note?.trim() || undefined;
+  const task = find(tasks, taskId);
+  const step = stepId === null ? null : graph.requireStep(task.steps, stepId);
+  const run = (next: TaskAction) => applyToTasks(tasks, next, ctx);
+  const done = step ? step.state === "done" : task.doneOn !== null;
+
+  if (status === "done") return run(step ? { type: "step.finish", taskId, stepId: step.id } : { type: "task.finish", taskId });
+  if (done) {
+    if (status !== "open") throw new ActionError(`"${step?.title ?? task.title}" is done. Set it to Open first`);
+    return run(step ? { type: "step.reopen", taskId, stepId: step.id } : { type: "task.reopen", taskId });
+  }
+  if (step) {
+    if (isCard(step)) throw new ActionError(`"${step.title}" is a task; set this on its steps`);
+    const steps =
+      status === "open"
+        ? graph.resumeStep(task.steps, step.id)
+        : status === "waiting"
+          ? graph.waitStep(task.steps, step.id, note, ctx.now)
+          : graph.blockStep(task.steps, step.id, note);
+    return replace(tasks, withSteps(task, steps, ctx.today));
+  }
+  if (!isLoose(task)) {
+    if (status === "open") return tasks;
+    throw new ActionError(`Set that on one of the steps of "${task.title}"`);
+  }
+  const waiting = status === "waiting" ? { note, since: task.waiting?.since ?? ctx.now } : null;
+  return replace(tasks, { ...task, waiting, blocked: status === "blocked" ? { note } : undefined, lastTouchedOn: ctx.today });
+}
+
 function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task[], ctx: TaskContext): Task {
   const { today, now } = ctx;
   const touched = (changes: Partial<Task>): Task => ({ ...task, ...changes, lastTouchedOn: today });
@@ -284,6 +331,14 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
         details: action.details.trim(),
         links: webLinks(action.links),
       });
+    case "task.schedule": {
+      if (task.doneOn) throw new ActionError(`"${task.title}" is already finished`);
+      const next = when(action.scheduledFor, action.repeat, today);
+      if (next.repeat && (holdsTasks(task) || parentOf(tasks, task.id))) {
+        throw new ActionError("A repeating task cannot go inside another, or hold one");
+      }
+      return touched(next);
+    }
     case "task.pickUp": {
       if (task.doneOn) throw new ActionError(`"${task.title}" is already finished`);
       if (task.pickedOn) return task;
@@ -327,10 +382,16 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
       return steps(graph.disconnect(task.steps, action.from, action.to));
     case "step.swap":
       return steps(graph.swapSteps(task.steps, action.stepId, action.withId));
+    case "step.move":
+      return steps(graph.moveStep(task.steps, action.stepId, action.ontoId));
+    case "step.setStrict":
+      return steps(graph.setStrict(task.steps, action.stepId, action.strict));
     case "step.update": {
-      graph.requireStep(task.steps, action.stepId);
+      const previous = graph.requireStep(task.steps, action.stepId);
       const changes = { title: named(action.title, "A step"), details: action.details.trim(), links: webLinks(action.links) };
-      return touched({ steps: task.steps.map((s) => (s.id === action.stepId ? { ...s, ...changes } : s)) });
+      // The only step of a one-step task carries its name, so renaming it renames both.
+      const own = task.steps.length === 1 && previous.title === task.title;
+      return touched({ ...(own && { title: changes.title }), steps: task.steps.map((s) => (s.id === action.stepId ? { ...s, ...changes } : s)) });
     }
     case "step.wait":
       picked();
@@ -409,13 +470,17 @@ function applyToTasks(tasks: Task[], action: TaskAction, ctx: TaskContext): Task
   switch (action.type) {
     case "task.add": {
       const parsed = parseTitle(named(action.title, "A task"), ctx.today);
-      const chosen = action.scheduledFor ?? parsed.scheduledFor;
-      if (chosen && !/^\d{4}-\d{2}-\d{2}$/.test(chosen)) throw new ActionError(`Not a date: ${chosen}`);
-      const when = schedule(chosen, action.repeat ?? null, ctx.today);
-      if (when.repeat && !when.scheduledFor) throw new ActionError("That repeat rule never comes due");
+      const next = when(action.scheduledFor ?? parsed.scheduledFor, action.repeat ?? null, ctx.today);
       const task = blankTask(ctx, named(parsed.title, "A task"), action.category);
-      return [...tasks, { ...task, ...when, details: action.details?.trim() ?? "" }];
+      const titles = (action.steps ?? []).map((title) => title.trim()).filter(Boolean);
+      const steps = titles.reduce<Step[]>(
+        (done, title) => graph.addStep(done, blankStep(ctx.newId(), title), done.slice(-1).map((s) => s.id), []),
+        [],
+      );
+      return [...tasks, { ...task, ...next, steps, details: action.details?.trim() ?? "" }];
     }
+    case "tasks.setStatus":
+      return setStatus(tasks, action, ctx);
     case "task.make":
       return make(tasks, action.sourceIds, action.title, ctx);
     case "step.take":

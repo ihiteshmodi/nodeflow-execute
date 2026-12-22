@@ -86,6 +86,14 @@ export function describe(before: AppState, after: AppState, action: Action): str
       return `"${step?.title}" is waiting`;
     case "step.resume":
       return `Resumed "${step?.title}"`;
+    case "tasks.setStatus": {
+      const name = step?.title ?? task?.title;
+      return `Set "${name}" to ${action.status[0].toUpperCase()}${action.status.slice(1)}`;
+    }
+    case "task.schedule":
+      return `Changed the date of "${task?.title}"`;
+    case "step.setStrict":
+      return `${action.strict ? "Made" : "Stopped"} "${step?.title}" ${action.strict ? "need" : "needing"} earlier steps`;
     case "step.reopen":
       return `Reopened "${step?.title}"`;
     case "task.reopen":
@@ -98,6 +106,8 @@ export function describe(before: AppState, after: AppState, action: Action): str
       return `Deleted "${step?.title}"`;
     case "step.swap":
       return `Swapped "${step?.title}" and "${task?.steps.find((s) => s.id === action.withId)?.title}"`;
+    case "step.move":
+      return `Moved "${step?.title}" in "${task?.title}"`;
     case "step.connect":
     case "step.disconnect":
       return `Changed the order in "${task?.title}"`;

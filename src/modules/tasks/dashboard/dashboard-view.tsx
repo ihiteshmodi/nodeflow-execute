@@ -97,7 +97,10 @@ function TaskBox({ box }: { box: TaskBoxView }) {
   const { app, ui } = useApp();
 
   return (
-    <article className={`card p-4 ${box.waiting ? "border-wait shadow-[0_0_18px_rgba(245,158,11,0.2)]" : ""}`} aria-label={box.title}>
+    <article
+      className={`card p-4 ${box.blocked ? "border-alert shadow-[0_0_18px_rgba(239,68,68,0.25)]" : box.waiting ? "border-wait shadow-[0_0_18px_rgba(245,158,11,0.2)]" : ""}`}
+      aria-label={box.title}
+    >
       <header className="mb-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -122,6 +125,8 @@ function TaskBox({ box }: { box: TaskBoxView }) {
             {box.done} of {box.total} done
           </span>
         )}
+        {box.blocked > 0 && <span className="pill border-alert/60 text-alert">⛔ {box.blocked} blocked</span>}
+        {box.waiting > 0 && <span className="pill border-wait/60 text-wait">⏳ {box.waiting} waiting</span>}
         {box.untouched !== null && <span className="pill border-wait/60 text-wait">untouched {box.untouched} days</span>}
         <button type="button" className="btn-ghost ml-auto text-xs" onClick={() => void app.dispatch({ type: "task.putBack", taskId: box.id })}>
           Put back

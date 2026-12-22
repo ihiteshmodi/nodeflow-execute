@@ -18,6 +18,6 @@ describe("status pills", () => {
       "2026-12-19",
     );
 
-    expect(presentStatus(state, TODAY)).toEqual({ waiting: 1, untouched: 2 });
+    expect(presentStatus(state, TODAY)).toEqual({ waiting: 1, blocked: 0, untouched: 2 });
   });
 });

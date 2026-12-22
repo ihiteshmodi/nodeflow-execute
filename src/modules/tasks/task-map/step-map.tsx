@@ -16,23 +16,32 @@ const STYLES = {
   done: "border-done",
   ready: "border-ready shadow-[0_0_14px_rgba(59,130,246,0.35)]",
   waiting: "border-wait",
+  blocked: "border-alert shadow-[0_0_14px_rgba(239,68,68,0.35)]",
   locked: "border-line text-muted",
 };
 
 // A card that is a whole task looks like a stack of cards.
 const STACKED = "border-2 shadow-[5px_-5px_0_-1px_var(--color-bg),5px_-5px_0_0_var(--color-muted)]";
 
-// The steps around the current one, in four fixed places. Arrows look further; finishing a step moves the window on.
+// Four fixed places. Until the arrows are used it shows what is stuck, what was finished last and what is next.
 export function StepMap({ box }: { box: TaskBoxView }) {
   const { ui } = useApp();
   const [requested, setRequested] = useState<number | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const view = placeWindow(box.places.length, box.current, requested);
-  const places = box.places.slice(view.start, view.end);
-  const slots = boxSlots(places);
-  const atEnd = view.end === box.places.length;
+  const home = box.home.places;
+  const anchor = home[0]?.index ?? 0;
+  const row = placeWindow(box.places.length, anchor + 1, requested);
+  const atHome = requested === null;
+  const shown = atHome ? home : box.places.slice(row.start, row.end).map((nodes, i) => ({ index: row.start + i, nodes, hiddenBefore: 0 }));
+  const slots = boxSlots(shown);
+  const atEnd = (shown.at(-1)?.index ?? -1) === box.places.length - 1;
+  const tucked = box.home.hiddenAfter > 0 || home.some((place) => place.hiddenBefore > 0);
+  const earlierStart = atHome ? (tucked || anchor > 0 ? Math.max(0, anchor - 2) : null) : row.previous;
+  const laterStart = atHome && atEnd ? null : row.next;
   const append = { taskId: box.id, after: box.lastSteps, before: [] };
   const inner = box.places.flat().find((n) => n.stepId === openId)?.subtask;
+  // Opens the whole row just where the hidden steps are.
+  const reveal = (slot: number) => setRequested(slot ? home[slot - 1].index + 1 : 0);
 
   return (
     <div>
@@ -41,29 +50,30 @@ export function StepMap({ box }: { box: TaskBoxView }) {
           type="button"
           className="btn-icon h-32 px-0.5"
           aria-label={`Earlier steps of ${box.title}`}
-          disabled={view.previous === null}
-          onClick={() => setRequested(view.previous)}
+          disabled={earlierStart === null}
+          onClick={() => setRequested(earlierStart)}
         >
           <ChevronLeft size={18} />
         </button>
         <ol className="flex min-w-0 flex-wrap items-start gap-y-2">
           {slots.map((place, index) => {
             // The place before this one, even when it is out of view.
-            const previous = box.places[view.start + index - 1] ?? null;
-            const linked = index > 0 && previous && place ? place.some((n) => n.dependsOn.some((d) => previous.some((p) => p.stepId === d))) : false;
-            const spot = place ? spotBefore(previous, place) : null;
+            const previous = place ? (box.places[place.index - 1] ?? null) : null;
+            const linked = index > 0 && previous && place ? place.nodes.some((n) => n.dependsOn.some((d) => previous.some((p) => p.stepId === d))) : false;
+            const spot = place && !place.hiddenBefore ? spotBefore(previous, place.nodes) : null;
             return (
-              <li key={view.start + index} className="flex items-start">
+              <li key={place?.index ?? `empty-${index}`} className="flex items-start">
                 <div className="relative flex h-32 w-5 shrink-0 items-center justify-center">
                   {linked && (
                     <span
                       className={`absolute top-1/2 w-full border-t-2 ${previous!.every((n) => n.state === "done") ? "border-done" : "border-dashed border-line"}`}
                     />
                   )}
-                  {spot && <AddStep label={`Add a step before ${place![0].title}`} taskId={box.id} {...spot} />}
+                  {place && place.hiddenBefore > 0 && <Hidden count={place.hiddenBefore} onShow={() => reveal(index)} />}
+                  {spot && <AddStep label={`Add a step before ${place!.nodes[0].title}`} taskId={box.id} {...spot} />}
                 </div>
                 <div className="w-32 shrink-0 space-y-2">
-                  {place?.map((node) => (
+                  {place?.nodes.map((node) => (
                     <StepCard
                       key={node.stepId}
                       box={box}
@@ -72,7 +82,7 @@ export function StepMap({ box }: { box: TaskBoxView }) {
                       onToggle={() => setOpenId(openId === node.stepId ? null : node.stepId)}
                     />
                   )) ??
-                    (atEnd && index === places.length ? (
+                    (atEnd && index === shown.length ? (
                       <AddStep label={`Add a step at the end of ${box.title}`} square {...append} />
                     ) : (
                       <div aria-hidden className="h-32 w-32 rounded-lg border border-dashed border-line/60" />
@@ -82,7 +92,12 @@ export function StepMap({ box }: { box: TaskBoxView }) {
             );
           })}
         </ol>
-        {atEnd && places.length === slots.length && (
+        {atHome && box.home.hiddenAfter > 0 && (
+          <div className="ml-1 flex h-32 items-center">
+            <Hidden count={box.home.hiddenAfter} onShow={() => reveal(shown.length)} />
+          </div>
+        )}
+        {atEnd && shown.length === slots.length && (
           <div className="ml-1 flex h-32 items-center">
             <AddStep label={`Add a step at the end of ${box.title}`} align="right" {...append} />
           </div>
@@ -91,13 +106,13 @@ export function StepMap({ box }: { box: TaskBoxView }) {
           type="button"
           className="btn-icon h-32 px-0.5"
           aria-label={`Later steps of ${box.title}`}
-          disabled={view.next === null}
-          onClick={() => setRequested(view.next)}
+          disabled={laterStart === null}
+          onClick={() => setRequested(laterStart)}
         >
           <ChevronRight size={18} />
         </button>
       </div>
-      {view.away && (
+      {!atHome && (
         <button type="button" className="btn-ghost mx-auto mt-2 flex text-xs" onClick={() => setRequested(null)}>
           Back to current step
         </button>
@@ -111,6 +126,21 @@ export function StepMap({ box }: { box: TaskBoxView }) {
         </div>
       )}
     </div>
+  );
+}
+
+function Hidden({ count, onShow }: { count: number; onShow: () => void }) {
+  const label = `${count} finished ${count === 1 ? "step" : "steps"} hidden`;
+  return (
+    <button
+      type="button"
+      className="relative z-10 cursor-pointer rounded-full border border-dashed border-done bg-surface text-[10px] leading-4 text-done"
+      aria-label={`${label}, show`}
+      title={label}
+      onClick={onShow}
+    >
+      ✓{count}
+    </button>
   );
 }
 
@@ -218,9 +248,15 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
         )}
         {node.state === "done" && <div className="text-xs text-done">done</div>}
         {node.minutes !== null && node.state !== "done" && <div className="text-xs text-muted">{formatMinutes(node.minutes)}</div>}
-        {node.waitingLabel && (
-          <div className="truncate text-xs text-wait" title={node.waitingLabel}>
-            {node.waitingLabel}
+        {node.stuckLabel && (
+          <div className={`truncate text-xs ${node.state === "blocked" ? "text-alert" : "text-wait"}`} title={node.stuckLabel}>
+            {node.state === "blocked" && "⛔ "}
+            {node.stuckLabel}
+          </div>
+        )}
+        {node.orderNote && (
+          <div className="truncate text-xs text-muted" title={node.orderNote}>
+            {node.orderNote}
           </div>
         )}
 
@@ -246,9 +282,9 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
                 </button>
               </>
             )}
-            {node.state === "waiting" && (
+            {(node.state === "waiting" || node.state === "blocked") && (
               <button type="button" className="btn-ghost px-1.5 py-0.5 text-xs" onClick={() => void app.dispatch({ type: "step.resume", ...ids })}>
-                Resume
+                {node.state === "blocked" ? "Unblock" : "Resume"}
               </button>
             )}
           </div>

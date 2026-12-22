@@ -16,6 +16,9 @@ const TABS = [
   { href: "/settings", label: "Settings" },
 ] as const;
 
+const PILL_LABEL = { waiting: "Waiting", blocked: "Blocked", untouched: "Untouched" };
+const PILL = { waiting: "border-wait/50 text-wait", blocked: "border-alert/50 text-alert", untouched: "border-wait/50 text-wait" };
+
 export function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -23,7 +26,7 @@ export function TopBar() {
   const { filter } = useStore(ui.store);
   const { state, ready, today, error } = useAppView();
   const { logError, unsaved } = useStore(timer.store);
-  const pills = ready ? presentStatus(state, today) : { waiting: 0, untouched: 0 };
+  const pills = ready ? presentStatus(state, today) : { waiting: 0, blocked: 0, untouched: 0 };
 
   // Pressing the active pill shows everything again.
   const show = (wanted: DashboardFilter) => {
@@ -55,15 +58,15 @@ export function TopBar() {
 
       <div className="flex items-center gap-1 xl:gap-2">
         <HistoryButtons />
-        {(["waiting", "untouched"] as const).map((key) => (
+        {(["waiting", "blocked", "untouched"] as const).map((key) => (
           <button
             key={key}
             type="button"
             aria-pressed={filter === key}
-            className={`pill cursor-pointer border-wait/50 text-wait ${filter === key ? "bg-wait/15" : ""}`}
+            className={`pill cursor-pointer ${PILL[key]} ${filter === key ? "bg-white/10" : ""}`}
             onClick={() => show(key)}
           >
-            {pills[key]} {key === "waiting" ? "Waiting" : "Untouched"}
+            {pills[key]} {PILL_LABEL[key]}
           </button>
         ))}
       </div>
