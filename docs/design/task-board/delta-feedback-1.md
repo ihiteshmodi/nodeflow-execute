@@ -16,6 +16,9 @@
 - This replaces the earlier rule "only the last change can be undone".
 - Timer sessions and Settings are not part of undo.
 
+**F9 (next round)**
+- Routines are listed in the order the owner sets, from a "change order" mode on the dashboard. This replaces "an optional routine is shown after the others".
+
 **F7 (added during the build)**
 - Every step has "mark done" in the backlog and on its card, and every routine item can be ticked. Order is shown, never enforced.
 - A step done early stays in its place; what follows it still waits for the unfinished steps before it.

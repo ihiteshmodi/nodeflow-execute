@@ -124,6 +124,8 @@ export function describe(before: AppState, after: AppState, action: Action): str
       return renamed(routine?.title, action.title) ?? `Edited the routine "${routine?.title}"`;
     case "routine.delete":
       return `Deleted the routine "${routine?.title}"`;
+    case "routine.swap":
+      return `Swapped the routines "${routine?.title}" and "${before.routines.find((r) => r.id === action.withId)?.title}"`;
     case "routine.setCadence":
       return `Changed the schedule of "${routine?.title}"`;
     case "routine.checkNode":

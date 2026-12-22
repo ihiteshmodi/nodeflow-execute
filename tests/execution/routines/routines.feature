@@ -48,5 +48,16 @@ Feature: Routines
 
   Scenario: An optional routine is a reminder, not a duty
     Given the optional daily routine "Code practice"
-    Then it is shown today, marked optional, after the other routines
+    Then it is shown today, marked optional
     And Analytics does not count the days it was skipped
+
+  Scenario: Routines are listed in the order you set
+    Given the routines "Kojic", "Water" and "Anki"
+    When "Anki" is moved up twice
+    Then today lists "Anki", "Kojic" and "Water"
+
+  Scenario: Drop one routine on another to swap them
+    Given the routines "Kojic", "Water" and "Anki"
+    When "Anki" is dropped on "Kojic"
+    Then today lists "Anki", "Water" and "Kojic"
+    And undo puts them back

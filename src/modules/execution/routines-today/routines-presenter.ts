@@ -90,10 +90,9 @@ function routineView(routine: Routine, today: string) {
 export type RoutineView = ReturnType<typeof routineView>;
 
 export function presentRoutines(state: AppState, today: string) {
-  const views = state.routines
-    .map((r) => ({ due: isDueOn(r.cadence, today), view: routineView(r, today) }))
-    .sort((a, b) => Number(a.view.optional) - Number(b.view.optional));
+  const views = state.routines.map((r) => ({ due: isDueOn(r.cadence, today), view: routineView(r, today) }));
   return {
+    all: views.map((v) => ({ ...v.view, due: v.due })),
     due: views.filter((v) => v.due).map((v) => v.view),
     later: views.filter((v) => !v.due).map((v) => v.view),
   };

@@ -29,6 +29,7 @@ export type Action =
   | ({ type: "routine.create" } & RoutineInput)
   | ({ type: "routine.update"; routineId: string } & RoutineInput)
   | { type: "routine.delete"; routineId: string }
+  | { type: "routine.swap"; routineId: string; withId: string }
   | { type: "routine.checkNode"; routineId: string; nodeId: string }
   | { type: "routine.checkStage"; routineId: string; stageId: string }
   | { type: "routine.setCadence"; routineId: string; cadence: Recurrence }
@@ -178,6 +179,15 @@ function reduce(state: AppState, action: Change, ctx: ActionContext): AppState {
     case "routine.delete": {
       if (!state.routines.some((r) => r.id === action.routineId)) throw new ActionError(`Unknown routine: ${action.routineId}`);
       return { ...state, routines: state.routines.filter((r) => r.id !== action.routineId) };
+    }
+
+    case "routine.swap": {
+      const [first, second] = [action.routineId, action.withId].map((id) => state.routines.findIndex((r) => r.id === id));
+      if (first < 0 || second < 0) throw new ActionError("Unknown routine");
+      const routines = [...state.routines];
+      // Copies, because undo only notices entries that are new objects.
+      [routines[first], routines[second]] = [{ ...routines[second] }, { ...routines[first] }];
+      return { ...state, routines };
     }
 
     case "routine.checkNode": {

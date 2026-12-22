@@ -95,7 +95,7 @@ describe("routines", () => {
     expect(() => app.act({ type: "routine.setCadence", routineId: current().id, cadence })).toThrow(/schedule/);
   });
 
-  it("shows an optional routine after the others, and does not count it against consistency", () => {
+  it("shows an optional routine marked, and does not count it against consistency", () => {
     const app = world();
     const create = (title: string, optional: boolean) =>
       app.act({ type: "routine.create", kind: "chain", title, optional, cadence: { kind: "every_day" }, steps: [{ title, dependsOn: [] }] });
@@ -103,9 +103,39 @@ describe("routines", () => {
     create("Anki", false);
 
     expect(presentRoutines(app.state, TODAY).due.map((r) => [r.title, r.optional])).toEqual([
-      ["Anki", false],
       ["Code practice", true],
+      ["Anki", false],
     ]);
     expect(presentAnalytics(app.state, [], TODAY).routines.map((r) => r.title)).toEqual(["Anki"]);
+  });
+
+  const three = () => {
+    const app = world();
+    for (const title of ["Kojic", "Water", "Anki"]) {
+      app.act({ type: "routine.create", kind: "chain", title, cadence: { kind: "every_day" }, steps: [{ title, dependsOn: [] }] });
+    }
+    const id = (title: string) => app.state.routines.find((r) => r.title === title)!.id;
+    const swap = (title: string, other: string) => app.act({ type: "routine.swap", routineId: id(title), withId: id(other) });
+    const listed = () => presentRoutines(app.state, TODAY).due.map((r) => r.title);
+    return { app, swap, listed };
+  };
+
+  it("lists routines in the order they were moved into", () => {
+    const { swap, listed } = three();
+
+    swap("Anki", "Water");
+    swap("Anki", "Kojic");
+
+    expect(listed()).toEqual(["Anki", "Kojic", "Water"]);
+  });
+
+  it("swaps two routines that are apart, and undo puts them back", () => {
+    const { app, swap, listed } = three();
+
+    swap("Anki", "Kojic");
+    expect(listed()).toEqual(["Anki", "Water", "Kojic"]);
+
+    app.act({ type: "undo" });
+    expect(listed()).toEqual(["Kojic", "Water", "Anki"]);
   });
 });
