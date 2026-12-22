@@ -4,7 +4,17 @@ import { useState } from "react";
 import { formatMinutes, PRESET_MINUTES } from "@/modules/tasks/domain/minutes";
 
 // The four usual lengths, or one typed in. `null` takes the time off again.
-export function TimePicker({ label, value, onPick }: { label: string; value: number | null; onPick: (minutes: number | null) => void }) {
+export function TimePicker({
+  label,
+  value,
+  quiet = false,
+  onPick,
+}: {
+  label: string;
+  value: number | null;
+  quiet?: boolean; // while unset, shows only when the row is pointed at or focused
+  onPick: (minutes: number | null) => void;
+}) {
   const [typing, setTyping] = useState(false);
   const [custom, setCustom] = useState("");
   const extra = value !== null && !PRESET_MINUTES.includes(value);
@@ -41,7 +51,9 @@ export function TimePicker({ label, value, onPick }: { label: string; value: num
 
   return (
     <select
-      className={`pill shrink-0 cursor-pointer border-line bg-surface ${value === null ? "text-muted" : "text-ink"}`}
+      className={`pill shrink-0 cursor-pointer border-line bg-surface ${value === null ? "text-muted" : "text-ink"} ${
+        quiet && value === null ? "opacity-0 group-hover:opacity-100 focus:opacity-100" : ""
+      }`}
       aria-label={label}
       value={value ?? ""}
       onChange={(event) => {

@@ -1,12 +1,30 @@
-import { isDue } from "@/modules/tasks/domain/schedule";
+import { daysUntouched, isDue, STALE_AFTER_DAYS } from "@/modules/tasks/domain/schedule";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { categoryGroup, groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
-import type { Step, Task } from "@/modules/tasks/domain/task";
+import type { ItemStatus, Step, Task } from "@/modules/tasks/domain/task";
 import type { AppState } from "@/modules/state/app-state";
 import { formatDay, localDate } from "@/shared/calendar/calendar-day";
 
 export type BacklogSection = "steps" | "tasks";
+export type StatusFilter = ItemStatus; // "open" takes in waiting and blocked
+export type Sort = "recent" | "name" | "time";
+
+export const looseStatus = (task: Task): ItemStatus => (task.doneOn ? "done" : task.blocked ? "blocked" : task.waiting ? "waiting" : "open");
+
+export const stepStatus = (step: Step): ItemStatus => (step.state === "locked" || step.state === "ready" ? "open" : step.state);
+
+// A task's status comes from its steps, including those of the tasks inside it.
+export function projectStatus(task: Task, tasks: Task[]): ItemStatus {
+  if (task.doneOn) return "done";
+  const steps = task.steps.flatMap((step) => (isCard(step) ? (tasks.find((t) => t.id === step.subtaskId)?.steps ?? []) : [step]));
+  return steps.some((s) => s.state === "blocked") ? "blocked" : steps.some((s) => s.state === "waiting") ? "waiting" : "open";
+}
+
+const idleDays = (task: Task, today: string) => {
+  const days = daysUntouched(task, today);
+  return days >= STALE_AFTER_DAYS ? days : null;
+};
 
 // One line of either section. `stepId` is set for a step that is part of a task.
 function entryRow(task: Task, group: Group, today: string) {
@@ -17,11 +35,16 @@ function entryRow(task: Task, group: Group, today: string) {
     title: task.title,
     category: task.category,
     group,
+    task: false, // a named result made of steps, whose status follows them
     taskTitle: null as string | null,
-    assigned: false,
+    assigned: false, // a step inside a task, which the dashboard switch and the group belong to
+    switchable: true,
+    status: looseStatus(task),
+    reason: task.blocked?.note ?? task.waiting?.note ?? null,
     steps: task.steps.length,
     stepsDone: task.steps.filter((s) => s.state === "done").length,
     picked: task.pickedOn !== null && !task.doneOn,
+    idle: idleDays(task, today),
     due: isDue(task, today),
     when: task.scheduledFor && !task.doneOn ? (isDue(task, today) ? "Due" : `Due ${formatDay(task.scheduledFor)}`) : null,
     repeats: task.repeat !== null,
@@ -29,31 +52,33 @@ function entryRow(task: Task, group: Group, today: string) {
     minutes: task.minutes ?? null,
     inside: [] as Inside[],
     text: [task.title, task.details, task.section ?? "", ...task.steps.map((s) => s.title)].join(" "),
+    touched: `${task.lastTouchedOn} ${task.createdOn}`,
   };
 }
 
 export type BacklogRow = ReturnType<typeof entryRow>;
 
-function stepRow(task: Task, step: Step, group: Group, path: string): BacklogRow {
+function stepRow(task: Task, step: Step, group: Group, path: string, today: string): BacklogRow {
+  // A picked-up step on its own is a one-step task named after itself, which is not being "in a task".
+  const assigned = isProject(task);
   return {
+    ...entryRow(task, group, today),
     key: `${task.id}:${step.id}`,
-    taskId: task.id,
     stepId: step.id,
     title: step.title,
     category: step.category ?? task.category,
-    group,
     taskTitle: path,
-    // A picked-up step on its own is a one-step task named after itself, which is not being "in a task".
-    assigned: isProject(task),
+    assigned,
+    switchable: !assigned,
+    status: stepStatus(step),
+    reason: step.state === "blocked" || step.state === "waiting" ? (step.note ?? null) : null,
     steps: 0,
     stepsDone: 0,
-    picked: task.pickedOn !== null && !task.doneOn,
     due: false,
     when: null,
     repeats: false,
     doneOn: step.doneAt ? formatDay(localDate(new Date(step.doneAt))) : null,
     minutes: step.minutes ?? null,
-    inside: [],
     text: [step.title, step.details, path, task.section ?? ""].join(" "),
   };
 }
@@ -96,17 +121,28 @@ function rows(state: AppState, section: BacklogSection, done: boolean, today: st
     if (section === "tasks") {
       const listedInParent = parent !== undefined && (parent.doneOn !== null) === done;
       if (isLoose(task) || finished !== done || listedInParent) return [];
-      const text = insideOf(task, state.tasks).flatMap((i) => [i.title, ...(i.task?.inside.map((s) => s.title) ?? [])]);
+      const inside = insideOf(task, state.tasks);
+      const names = inside.flatMap((i) => [i.title, ...(i.task?.inside.map((s) => s.title) ?? [])]);
       const row = entryRow(task, group, today);
-      return [{ ...row, inside: insideOf(task, state.tasks), text: [row.text, ...text].join(" ") }];
+      return [{ ...row, task: true, status: projectStatus(task, state.tasks), inside, text: [row.text, ...names].join(" ") }];
     }
     if (isLoose(task)) return finished === done ? [entryRow(task, group, today)] : [];
     const path = parent ? `${parent.title} › ${task.title}` : task.title;
-    return task.steps.filter((s) => !isCard(s) && (s.state === "done") === done).map((s) => stepRow(task, s, group, path));
+    return task.steps.filter((s) => !isCard(s) && (s.state === "done") === done).map((s) => stepRow(task, s, group, path, today));
   });
 }
 
 export type Membership = "all" | "free" | "tasked";
+
+// Due items come first whatever the order; "recent" puts the newest first.
+function sorted(list: BacklogRow[], sort: Sort, position: Map<string, number>) {
+  const by: Record<Sort, (a: BacklogRow, b: BacklogRow) => number> = {
+    recent: (a, b) => b.touched.localeCompare(a.touched) || position.get(b.taskId)! - position.get(a.taskId)!,
+    name: (a, b) => a.title.localeCompare(b.title),
+    time: (a, b) => (a.minutes ?? Number.MAX_SAFE_INTEGER) - (b.minutes ?? Number.MAX_SAFE_INTEGER),
+  };
+  return [...list].sort((a, b) => Number(b.due) - Number(a.due) || by[sort](a, b));
+}
 
 export function presentBacklog(
   state: AppState,
@@ -118,29 +154,43 @@ export function presentBacklog(
     taskId?: string; // narrows "tasked" to one task
     category?: string | null;
     search?: string;
-    done?: boolean;
-  },
+    status?: StatusFilter;
+    sort?: Sort;
+  } = {},
 ) {
   const wanted = options.search?.trim().toLowerCase() ?? "";
   const group = options.group ?? "all";
   const section = options.section ?? "steps";
+  const status = options.status ?? "open";
   const membership = section === "steps" ? (options.membership ?? "all") : "all";
-  const inGroup = rows(state, section, options.done ?? false, today).filter((r) => group === "all" || r.group === group);
+  const inPool = (list: BacklogRow[]) => list.filter((r) => group === "all" || r.group === group);
+  const inGroup = inPool(rows(state, section, status === "done", today));
   const listed = inGroup.filter(
-    (r) => membership === "all" || (membership === "free" ? !r.assigned : r.assigned && (!options.taskId || r.taskId === options.taskId)),
+    (r) =>
+      (status === "open" || r.status === status) &&
+      (membership === "all" || (membership === "free" ? !r.assigned : r.assigned && (!options.taskId || r.taskId === options.taskId))),
   );
   const names = [...new Set(listed.map((r) => r.category))].sort();
   const shown = listed.filter((r) => (!options.category || r.category === options.category) && r.text.toLowerCase().includes(wanted));
   const titles = new Map(inGroup.filter((r) => r.assigned).map((r) => [r.taskId, r.taskTitle!]));
+  const position = new Map(state.tasks.map((t, i) => [t.id, i]));
 
   return {
+    totals: {
+      tasks: inPool(rows(state, "tasks", false, today)).length,
+      steps: inPool(rows(state, "steps", false, today)).length,
+    },
     tasks: [...titles].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title)),
     categories: names.map((name) => ({ name, count: listed.filter((r) => r.category === name).length })),
     groups: names
       .map((category) => ({
         category,
         group: categoryGroup(category, state.extraCategories),
-        rows: shown.filter((r) => r.category === category).sort((a, b) => Number(b.due) - Number(a.due)),
+        rows: sorted(
+          shown.filter((r) => r.category === category),
+          options.sort ?? "recent",
+          position,
+        ),
       }))
       .filter((group) => group.rows.length > 0),
   };

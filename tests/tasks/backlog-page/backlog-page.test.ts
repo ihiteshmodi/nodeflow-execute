@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { presentBacklog, type Sort, type StatusFilter } from "@/modules/tasks/backlog/backlog-presenter";
+import { newItem } from "@/modules/tasks/backlog/new-item";
+import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
+import { world } from "../world";
+
+const TODAY = "2026-12-22";
+
+type World = ReturnType<typeof world>;
+
+const view = (app: World, options: Parameters<typeof presentBacklog>[2] = {}) => presentBacklog(app.state, TODAY, options);
+const rows = (app: World, options: Parameters<typeof presentBacklog>[2] = {}) => view(app, options).groups.flatMap((g) => g.rows);
+const titles = (app: World, options: Parameters<typeof presentBacklog>[2] = {}) => rows(app, options).map((r) => r.title);
+const setStatus = (app: World, title: string, status: "waiting" | "blocked" | "done", note?: string) =>
+  app.act({ type: "tasks.setStatus", taskId: app.task(title).id, stepId: null, status, note });
+
+function fourStatuses() {
+  const app = world();
+  for (const title of ["Open one", "Waiting one", "Blocked one", "Done one"]) app.given(title);
+  setStatus(app, "Waiting one", "waiting");
+  setStatus(app, "Blocked one", "blocked", "Office closed");
+  setStatus(app, "Done one", "done");
+  return app;
+}
+
+describe("backlog page", () => {
+  it("counts the open tasks and steps of the pool", () => {
+    const app = world();
+    app.given("Trip", { steps: ["A", "B", "C"] });
+    app.given("Party", { steps: ["D"] });
+    app.given("Loose");
+
+    expect(view(app, { group: "focus" }).totals).toEqual({ tasks: 2, steps: 5 });
+  });
+
+  it.each<[StatusFilter, string[]]>([
+    ["open", ["Blocked one", "Waiting one", "Open one"]],
+    ["waiting", ["Waiting one"]],
+    ["blocked", ["Blocked one"]],
+    ["done", ["Done one"]],
+  ])("shows the %s steps", (status, expected) => {
+    expect(titles(fourStatuses(), { status, sort: "recent" })).toEqual(expected);
+  });
+
+  it("shows why a row is blocked", () => {
+    expect(rows(fourStatuses(), { status: "blocked" })[0]).toMatchObject({ status: "blocked", reason: "Office closed" });
+  });
+
+  it.each<[Sort, string[]]>([
+    ["time", ["Charlie", "Alpha", "Bravo"]],
+    ["name", ["Alpha", "Bravo", "Charlie"]],
+    ["recent", ["Bravo", "Alpha", "Charlie"]],
+  ])("sorts by %s", (sort, expected) => {
+    const app = world();
+    for (const title of ["Charlie", "Alpha", "Bravo"]) app.given(title);
+    const time = (title: string, minutes: number) =>
+      app.act({ type: "tasks.setMinutes", items: [{ taskId: app.task(title).id, stepId: null }], minutes });
+    time("Alpha", 30);
+    time("Charlie", 5);
+
+    expect(titles(app, { sort })).toEqual(expected);
+  });
+
+  it("works out a task's status from its steps", () => {
+    const app = world();
+    app.given("Trip", { steps: ["A", "B"] });
+    app.act({ type: "tasks.setStatus", taskId: app.task("Trip").id, stepId: app.step("Trip", "A").id, status: "blocked" });
+
+    expect(rows(app, { section: "tasks" })[0]).toMatchObject({ status: "blocked", task: true });
+  });
+
+  it("gives the dashboard switch to loose steps and tasks, not to steps inside a task", () => {
+    const app = world();
+    app.given("Trip", { steps: ["A"], picked: true });
+    app.given("Update CV", { picked: true });
+
+    expect(rows(app).map((r) => [r.title, r.switchable, r.picked])).toEqual(
+      expect.arrayContaining([
+        ["A", false, true],
+        ["Update CV", true, true],
+      ]),
+    );
+  });
+
+  it("shows how long a picked-up row has been idle", () => {
+    const app = world();
+    app.given("Gym bag", { picked: true });
+
+    const later = presentBacklog(app.state, "2026-12-26").groups[0].rows[0];
+
+    expect(later.idle).toBe(4);
+  });
+});
+
+describe("new task or step", () => {
+  const draft = { title: "Host dinner", category: "Home", steps: "", when: null, date: "", repeat: "none" as const, days: [], monthDay: 1 };
+
+  it("adds a single step when no steps are typed", () => {
+    const app = world();
+
+    app.act(newItem(draft, TODAY));
+
+    expect(app.task("Host dinner")).toMatchObject({ category: "Home", steps: [] });
+  });
+
+  it("makes a task from the typed steps, in that order", () => {
+    const app = world();
+
+    app.act(newItem({ ...draft, steps: "Buy\n\n Cook \n" }, TODAY));
+
+    expect(app.states("Host dinner")).toEqual({ Buy: "ready", Cook: "locked" });
+  });
+
+  it("dates it for tomorrow", () => {
+    const app = world();
+
+    app.act(newItem({ ...draft, when: "tomorrow" }, TODAY));
+
+    expect(app.task("Host dinner").scheduledFor).toBe("2026-12-23");
+  });
+
+  it("is not on the dashboard", () => {
+    const app = world();
+
+    app.act(newItem(draft, TODAY));
+
+    expect(presentDashboard(app.state, TODAY, 0).boxes).toEqual([]);
+  });
+});

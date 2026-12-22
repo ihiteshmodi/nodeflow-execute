@@ -130,10 +130,11 @@ describe("tasks inside tasks", () => {
     const { app } = jobs();
     const rows = (section: "steps" | "tasks") => presentBacklog(app.state, TODAY, { section }).groups.flatMap((g) => g.rows);
 
+    // Newest first is the default order.
     expect(rows("steps").map((r) => [r.title, r.taskTitle])).toEqual([
-      ["Job portals", OUTER],
       ["MCP server", `${OUTER} › ${INNER}`],
       ["Evals", `${OUTER} › ${INNER}`],
+      ["Job portals", OUTER],
     ]);
     expect(rows("tasks").map((r) => r.title)).toEqual([OUTER]);
     expect(rows("tasks")[0].inside.map((i) => [i.title, i.task?.inside.map((s) => s.title)])).toEqual([

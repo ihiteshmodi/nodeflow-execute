@@ -27,12 +27,17 @@ export function Popover({
     const onPointer = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) onOpenChange(false);
     };
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onOpenChange(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Only the panel closes, not a window it sits in.
+      event.stopPropagation();
+      onOpenChange(false);
+    };
     document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open, onOpenChange]);
 

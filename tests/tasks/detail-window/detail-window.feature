@@ -1,0 +1,78 @@
+Feature: One window for a task or a step
+  As a person managing a task
+  I want everything about it in one centred window
+  So that I never scroll sideways or hunt for a setting
+
+  The same window opens from the dashboard and from the backlog.
+
+  Scenario: Open from either page
+    Given "Update CV" is on the dashboard
+    When its card is clicked on the dashboard
+    Then the window shows "Update CV"
+    When it is clicked on the backlog page
+    Then the same window shows "Update CV"
+
+  Scenario: Close it
+    Given the window is open
+    When Esc is pressed, or the dimmed area around it is clicked
+    Then the window closes
+    And changes typed in it are kept
+
+  Scenario: Long text never scrolls sideways
+    Given a step with a 300 character title and a very long web link
+    When the window is open
+    Then the text wraps and there is no sideways scrollbar
+
+  Scenario: Reorder steps that are in a line
+    Given "Trip" has the steps "Pick dates" then "Book train" then "Pack"
+    When "Pack" is dragged to the top
+    Then the order is "Pack", "Pick dates", "Book train"
+    And the dashboard shows the same order
+
+  Scenario: Reorder steps that are side by side
+    Given "Host dinner" has "Buy groceries" and "Clean house", then "Cook"
+    When "Cook" is dragged to the top
+    Then the order is "Cook", "Buy groceries", "Clean house"
+    And "Cook" and "Buy groceries" are side by side, with "Clean house" after both
+
+  Scenario: Older finished steps fold away
+    Given "Pick dates" and "Book train" are done and "Pack" is open
+    When the window shows "Trip"
+    Then "Pick dates" is folded under "1 finished"
+    And "Book train" and "Pack" are listed
+
+  Scenario: A done step stays where it is
+    Given "Pick dates" is done
+    When "Pack" is dragged onto it
+    Then it is refused and the order does not change
+
+  Scenario: Add a step with Enter
+    Given the window shows "Trip"
+    When "Get tickets" is typed in "Add step" and Enter is pressed
+    Then "Get tickets" is the last step
+
+  Scenario: Add a link
+    Given the window shows "Trip"
+    When "https://irctc.co.in" is added under Links
+    Then it shows as a chip that opens in a new tab
+
+  Scenario: A link must be a web address
+    When "my notes" is added under Links
+    Then it is refused
+
+  Scenario: Change the date and repeat of an existing task
+    Given "Water plants" is in the backlog with no date
+    When it is set to repeat every day
+    Then it shows as due today
+
+  Scenario: Change the pool
+    Given "Learn Figma" is in Focus
+    When it is set to Extra Time
+    Then it is listed under Extra Time
+
+  Scenario: One switch for the dashboard
+    Given "Update CV" is in the backlog
+    When "On Dashboard" is switched on
+    Then the dashboard shows it
+    When "On Dashboard" is switched off
+    Then it is back in the backlog with its finished steps still finished
