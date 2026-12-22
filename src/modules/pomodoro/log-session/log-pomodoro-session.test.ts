@@ -25,15 +25,18 @@ describe("logPomodoroSession", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("creates the shared log with its header, then appends routine and pipeline sessions as Routine/Pipeline", async () => {
+  it("creates the log with its header, then files routines under Routine and steps under their pipeline's name", async () => {
     await logPomodoroSession(validBody, dir);
-    await logPomodoroSession({ ...validBody, itemType: "pipeline", label: "Frontend UI", completed: false, notes: "" }, dir);
+    await logPomodoroSession(
+      { ...validBody, itemType: "pipeline", pipelineName: "Build App", label: "Frontend UI", completed: false, notes: "" },
+      dir,
+    );
 
     const content = await readFile(path.join(dir, "pomodoro-log.md"), "utf-8");
     const lines = content.split("\n");
     expect(lines[0]).toBe("# pomodoro-log");
     expect(lines[2]).toMatch(/^- \[x\] 2026-12-22 09:00 — 25 min planned, 25:00 elapsed — "Apply Kojic Acid Serum" — Routine — completed — done$/);
-    expect(lines[3]).toMatch(/ — "Frontend UI" — Pipeline — aborted$/);
+    expect(lines[3]).toMatch(/ — "Frontend UI" — Build App — aborted$/);
   });
 
   it("logs a quick timer under the Quick Task category", async () => {
@@ -46,6 +49,7 @@ describe("logPomodoroSession", () => {
     await expect(logPomodoroSession({ ...validBody, label: "   " }, dir)).rejects.toThrow(InvalidSessionError);
     await expect(logPomodoroSession({ ...validBody, plannedMinutes: 0 }, dir)).rejects.toThrow(InvalidSessionError);
     await expect(logPomodoroSession({ ...validBody, itemType: "habit" }, dir)).rejects.toThrow(InvalidSessionError);
+    await expect(logPomodoroSession({ ...validBody, itemType: "pipeline" }, dir)).rejects.toThrow(/pipelineName/);
 
     await expect(readFile(path.join(dir, "pomodoro-log.md"), "utf-8")).rejects.toThrow();
   });

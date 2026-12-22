@@ -3,9 +3,8 @@ import { appendPomodoroEntry } from "./obsidian-pomodoro-log";
 export const ITEM_TYPES = ["pipeline", "routine_chain", "routine_stages", "quick_task"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
-// Node-and-routine labelling: the category is the archetype, the label is the node title.
-const CATEGORY_BY_ITEM_TYPE: Record<ItemType, string> = {
-  pipeline: "Pipeline",
+// Pipeline steps are filed under their pipeline's name, so time can be totalled per pipeline.
+const CATEGORY_BY_ITEM_TYPE: Record<Exclude<ItemType, "pipeline">, string> = {
   routine_chain: "Routine",
   routine_stages: "Routine",
   quick_task: "Quick Task",
@@ -17,6 +16,7 @@ export class InvalidSessionError extends Error {}
 
 export interface ParsedSession {
   itemType: ItemType;
+  category: string;
   label: string;
   plannedMinutes: number;
   elapsedSeconds: number;
@@ -34,8 +34,17 @@ export function parseSessionInput(body: unknown): ParsedSession {
   if (!ITEM_TYPES.includes(input.itemType as ItemType)) {
     throw new InvalidSessionError(`itemType must be one of: ${ITEM_TYPES.join(", ")}`);
   }
+  const itemType = input.itemType as ItemType;
   const label = typeof input.label === "string" ? input.label.trim() : "";
   if (!label) throw new InvalidSessionError("label is required");
+
+  let category: string;
+  if (itemType === "pipeline") {
+    category = typeof input.pipelineName === "string" ? input.pipelineName.trim() : "";
+    if (!category) throw new InvalidSessionError("pipelineName is required for pipeline sessions");
+  } else {
+    category = CATEGORY_BY_ITEM_TYPE[itemType];
+  }
 
   const { plannedMinutes, elapsedSeconds } = input;
   if (
@@ -59,7 +68,8 @@ export function parseSessionInput(body: unknown): ParsedSession {
 
   const notes = typeof input.notes === "string" ? input.notes : "";
   return {
-    itemType: input.itemType as ItemType,
+    itemType,
+    category,
     label,
     plannedMinutes: plannedMinutes as number,
     elapsedSeconds: elapsedSeconds as number,
@@ -79,7 +89,7 @@ export async function logPomodoroSession(
     plannedMinutes: session.plannedMinutes,
     elapsedSeconds: session.elapsedSeconds,
     label: session.label,
-    category: CATEGORY_BY_ITEM_TYPE[session.itemType],
+    category: session.category,
     completed: session.completed,
     notes: session.notes,
   });
