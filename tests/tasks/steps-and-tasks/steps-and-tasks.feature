@@ -79,6 +79,28 @@ Feature: Steps and tasks
     Then it is listed under finished
     And "Buy latch" is still open
 
+  Scenario: Filter the steps by whether they are in a task
+    Given the task "Fix the gate" is made from "Buy latch"
+    Then "Not in a task" lists "Watch repair video" and "Install latch"
+    And "In a task" lists "Buy latch"
+    And "All" lists all three
+
+  Scenario: Show the steps of one task
+    Given the task "Fix the gate" is made from "Buy latch"
+    And the task "Shopping" is made from "Install latch"
+    When "Shopping" is chosen under "In a task"
+    Then only "Install latch" is listed
+
+  Scenario: A picked-up step on its own is not in a task
+    When "Buy latch" is picked up
+    Then "Not in a task" still lists "Buy latch"
+
+  Scenario: Delete from the backlog
+    Given the task "Fix the gate" is made from "Buy latch" and "Install latch"
+    When "Buy latch" is deleted in the Steps section
+    Then it is gone
+    And undo brings it back
+
   Scenario: Remove a step from a task
     Given the task "Fix the gate" is made from "Buy latch" and "Install latch"
     When "Buy latch" is removed from "Fix the gate"

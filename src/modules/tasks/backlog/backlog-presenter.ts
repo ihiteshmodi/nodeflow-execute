@@ -17,6 +17,7 @@ function entryRow(task: Task, group: Group, today: string) {
     category: task.category,
     group,
     taskTitle: null as string | null,
+    assigned: false,
     steps: task.steps.length,
     stepsDone: task.steps.filter((s) => s.state === "done").length,
     picked: task.pickedOn !== null && !task.doneOn,
@@ -39,6 +40,8 @@ function stepRow(task: Task, step: Step, group: Group): BacklogRow {
     category: step.category ?? task.category,
     group,
     taskTitle: task.title,
+    // A picked-up step on its own is a one-step task named after itself, which is not being "in a task".
+    assigned: !(task.steps.length === 1 && step.title === task.title),
     steps: 0,
     stepsDone: 0,
     picked: task.pickedOn !== null && !task.doneOn,
@@ -61,18 +64,35 @@ function rows(state: AppState, section: BacklogSection, done: boolean, today: st
   });
 }
 
+export type Membership = "all" | "free" | "tasked";
+
 export function presentBacklog(
   state: AppState,
   today: string,
-  options: { section?: BacklogSection; group?: GroupFilter; category?: string | null; search?: string; done?: boolean },
+  options: {
+    section?: BacklogSection;
+    group?: GroupFilter;
+    membership?: Membership;
+    taskId?: string; // narrows "tasked" to one task
+    category?: string | null;
+    search?: string;
+    done?: boolean;
+  },
 ) {
   const wanted = options.search?.trim().toLowerCase() ?? "";
   const group = options.group ?? "all";
-  const listed = rows(state, options.section ?? "steps", options.done ?? false, today).filter((r) => group === "all" || r.group === group);
+  const section = options.section ?? "steps";
+  const membership = section === "steps" ? (options.membership ?? "all") : "all";
+  const inGroup = rows(state, section, options.done ?? false, today).filter((r) => group === "all" || r.group === group);
+  const listed = inGroup.filter(
+    (r) => membership === "all" || (membership === "free" ? !r.assigned : r.assigned && (!options.taskId || r.taskId === options.taskId)),
+  );
   const names = [...new Set(listed.map((r) => r.category))].sort();
   const shown = listed.filter((r) => (!options.category || r.category === options.category) && r.text.toLowerCase().includes(wanted));
+  const titles = new Map(inGroup.filter((r) => r.assigned).map((r) => [r.taskId, r.taskTitle!]));
 
   return {
+    tasks: [...titles].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title)),
     categories: names.map((name) => ({ name, count: listed.filter((r) => r.category === name).length })),
     groups: names
       .map((category) => ({

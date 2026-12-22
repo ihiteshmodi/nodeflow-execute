@@ -144,6 +144,50 @@ describe("steps and tasks", () => {
     expect(section(app, "steps").map((r) => r.title)).toContain("Buy latch");
   });
 
+  const filtered = (app: World, membership: "all" | "free" | "tasked", taskId?: string) =>
+    presentBacklog(app.state, TODAY, { membership, taskId })
+      .groups.flatMap((g) => g.rows.map((r) => r.title))
+      .sort();
+
+  it.each([
+    ["free", ["Install latch", "Watch repair video"]],
+    ["tasked", ["Buy latch"]],
+    ["all", ["Buy latch", "Install latch", "Watch repair video"]],
+  ] as const)("lists the %s steps", (membership, titles) => {
+    const app = backlogSteps();
+    make(app, "Fix the gate", "Buy latch");
+
+    expect(filtered(app, membership)).toEqual(titles);
+  });
+
+  it("lists the steps of one chosen task, and offers the tasks to choose from", () => {
+    const app = backlogSteps();
+    make(app, "Fix the gate", "Buy latch");
+    make(app, "Shopping", "Install latch");
+
+    expect(filtered(app, "tasked", app.task("Shopping").id)).toEqual(["Install latch"]);
+    expect(presentBacklog(app.state, TODAY, { membership: "tasked" }).tasks.map((t) => t.title)).toEqual(["Fix the gate", "Shopping"]);
+  });
+
+  it("counts a picked-up step on its own as not in a task", () => {
+    const app = backlogSteps();
+    pickUp(app, "Buy latch");
+
+    expect(filtered(app, "free")).toContain("Buy latch");
+  });
+
+  it("deletes a step of a task from the backlog, and undo brings it back", () => {
+    const app = backlogSteps();
+    make(app, "Fix the gate", "Buy latch", "Install latch");
+    const row = section(app, "steps").find((r) => r.title === "Buy latch")!;
+
+    app.act({ type: "step.delete", taskId: row.taskId, stepId: row.stepId! });
+    expect(filtered(app, "all")).toEqual(["Install latch", "Watch repair video"]);
+
+    app.act({ type: "undo" });
+    expect(filtered(app, "all")).toHaveLength(3);
+  });
+
   it("shows a picked-up loose step as a one-step task", () => {
     const app = backlogSteps();
     pickUp(app, "Buy latch");

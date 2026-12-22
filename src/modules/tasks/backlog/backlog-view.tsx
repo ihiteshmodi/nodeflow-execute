@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Check, Plus } from "lucide-react";
+import { ArrowRightLeft, Check, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { addDays } from "@/shared/calendar/calendar-day";
 import { GROUP_LABELS, type Group } from "@/modules/tasks/domain/groups";
@@ -8,7 +8,7 @@ import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
-import { presentBacklog, type BacklogRow, type BacklogSection } from "./backlog-presenter";
+import { presentBacklog, type BacklogRow, type BacklogSection, type Membership } from "./backlog-presenter";
 import { REPEAT_OPTIONS, repeatRule, type RepeatOption } from "./repeat-options";
 
 const other = (group: Group): Group => (group === "extra" ? "focus" : "extra");
@@ -21,9 +21,11 @@ export function BacklogView() {
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [done, setDone] = useState(false);
+  const [membership, setMembership] = useState<Membership>("all");
+  const [taskId, setTaskId] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [taskName, setTaskName] = useState("");
-  const view = presentBacklog(state, today, { section, group, category, search, done });
+  const view = presentBacklog(state, today, { section, group, membership, taskId, category, search, done });
   // Steps that have since left the loose list drop out of the selection.
   const selected = chosen.filter((id) => state.tasks.some((t) => t.id === id && isLoose(t) && !t.doneOn));
   const total = view.categories.reduce((sum, c) => sum + c.count, 0);
@@ -56,6 +58,50 @@ export function BacklogView() {
         {section === "steps" ? "Every single action. Tick some loose ones to make a task." : "Named results, each made of one or more steps."}
       </p>
       {section === "steps" && <AddStepForm categories={[...new Set(state.tasks.map((t) => t.category))].sort()} />}
+
+      {section === "steps" && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="In a task or not">
+          {(
+            [
+              ["all", "All"],
+              ["free", "Not in a task"],
+              ["tasked", "In a task"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={membership === key}
+              className={chip(membership === key)}
+              onClick={() => {
+                setMembership(key);
+                setTaskId("");
+                setCategory(null);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          {membership === "tasked" && (
+            <select
+              className="field w-auto max-w-xs py-1"
+              aria-label="Which task"
+              value={taskId}
+              onChange={(e) => {
+                setTaskId(e.target.value);
+                setCategory(null);
+              }}
+            >
+              <option value="">Any task</option>
+              {view.tasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <input className="field max-w-xs" placeholder="Search" aria-label={`Search ${section}`} value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -147,8 +193,8 @@ function Row({
   const { app, ui } = useApp();
   const inTask = row.stepId !== null; // a step listed under its task; it is worked on from the task
   const loose = section === "steps" && !inTask;
-  const on = (type: "task.pickUp" | "task.putBack" | "task.finish" | "task.reopen") => void app.dispatch({ type, taskId: row.taskId });
-  const tick = (type: "step.finish" | "step.reopen") => void app.dispatch({ type, taskId: row.taskId, stepId: row.stepId! });
+  const on = (type: "task.pickUp" | "task.putBack" | "task.finish" | "task.reopen" | "task.delete") => void app.dispatch({ type, taskId: row.taskId });
+  const tick = (type: "step.finish" | "step.reopen" | "step.delete") => void app.dispatch({ type, taskId: row.taskId, stepId: row.stepId! });
   const move = other(row.group);
 
   return (
@@ -210,6 +256,15 @@ function Row({
           {row.picked ? "Put back" : "Pick up"}
         </button>
       )}
+      <button
+        type="button"
+        className="btn-icon hover:text-alert"
+        aria-label={`Delete ${row.title}`}
+        title="Delete (⌘Z brings it back)"
+        onClick={() => (inTask ? tick("step.delete") : on("task.delete"))}
+      >
+        <Trash2 size={14} />
+      </button>
     </li>
   );
 }
