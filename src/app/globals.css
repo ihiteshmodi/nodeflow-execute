@@ -23,6 +23,17 @@ body {
   font-family: var(--font-sans);
 }
 
+/* The scrollbar keeps its space, so nothing jumps, but is only drawn while the area is in use. */
+@utility quiet-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+
+  &:hover,
+  &:focus-within {
+    scrollbar-color: var(--color-muted) transparent;
+  }
+}
+
 @utility card {
   @apply rounded-xl border border-line bg-surface;
 }

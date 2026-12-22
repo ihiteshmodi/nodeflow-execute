@@ -18,7 +18,7 @@ export function QuickWins({ steps }: { steps: ReturnType<typeof presentDashboard
         </span>
       </header>
       {steps.length === 0 && <p className="text-sm text-muted">Nothing waiting.</p>}
-      <ul className="flex gap-3 overflow-x-auto pb-2">
+      <ul className="quiet-scroll flex gap-3 overflow-x-auto pb-2">
         {steps.map((step) => (
           <li key={step.id} className="flex h-32 w-36 shrink-0 flex-col rounded-lg border border-line bg-bg p-2">
             <button
