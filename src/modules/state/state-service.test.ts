@@ -3,33 +3,31 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyState } from "./app-state";
-import { createFsStateRepository } from "./fs-state-repository";
+import { createLmdbStateRepository } from "./lmdb-state-repository";
+import type { StateRepository } from "./state-repository";
 import { createStateService } from "./state-service";
 
 let dir: string;
+let repo: StateRepository;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "nodeflow-service-"));
+  repo = createLmdbStateRepository(path.join(dir, "db"), path.join(dir, "state.json"));
 });
 
 afterEach(async () => {
+  await repo.close();
   await rm(dir, { recursive: true, force: true });
 });
 
-function makeService() {
+function makeService(now = () => new Date("2026-12-22T09:00:00")) {
   let n = 0;
-  const repo = createFsStateRepository(path.join(dir, "state.json"));
-  const service = createStateService({
-    repo,
-    now: () => new Date("2026-12-22T09:00:00"),
-    newId: () => `id-${++n}`,
-  });
-  return { service, repo };
+  return createStateService({ repo, now, newId: () => `id-${++n}` });
 }
 
 describe("state service", () => {
   it("applies concurrent actions one after another so none is lost", async () => {
-    const { service, repo } = makeService();
+    const service = makeService();
 
     await Promise.all(
       ["Call bank", "Pay rent", "Book flight"].map((title) => service.act({ type: "task.add", title, category: "Home" })),
@@ -41,9 +39,7 @@ describe("state service", () => {
 
   it("counts a routine check towards the previous day until the reset hour has passed", async () => {
     let clock = new Date("2026-12-22T09:00:00");
-    let n = 0;
-    const repo = createFsStateRepository(path.join(dir, "state.json"));
-    const service = createStateService({ repo, now: () => clock, newId: () => `id-${++n}` });
+    const service = makeService(() => clock);
     await service.act({ type: "settings.update", settings: { ...emptyState().settings, resetHour: 4 } });
     const { routines } = await service.act({
       type: "routine.create",
@@ -62,11 +58,12 @@ describe("state service", () => {
   });
 
   it("leaves the stored state untouched when an action is rejected", async () => {
-    const { service, repo } = makeService();
+    const service = makeService();
     await service.act({ type: "task.add", title: "Call bank", category: "Home" });
+    const before = await repo.load();
 
     await expect(service.act({ type: "task.pickUp", taskId: "missing" })).rejects.toThrow(/Unknown task/);
 
-    expect(await repo.load()).toMatchObject({ ...emptyState(), tasks: [{ title: "Call bank" }] });
+    expect(await repo.load()).toEqual(before);
   });
 });

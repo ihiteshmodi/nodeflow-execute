@@ -32,6 +32,7 @@ export type TaskAction =
   | ({ type: "task.star"; starred: boolean } & OnTask)
   | { type: "task.make"; title: string; sourceIds: string[] }
   | { type: "tasks.import"; tasks: ImportedTask[] }
+  | { type: "tasks.renameCategory"; from: string; to: string }
   | ({ type: "step.add"; title: string; after: string[]; before: string[] } & OnTask)
   | ({ type: "step.take"; sourceId: string; sourceStepId: string | null; after: string[]; before: string[] } & OnTask)
   | ({ type: "step.release" } & OnStep)
@@ -180,6 +181,20 @@ function importTasks(tasks: Task[], incoming: ImportedTask[], ctx: TaskContext):
   return [...tasks, ...added];
 }
 
+// Steps kept from loose steps carry their own category, so it is renamed with the tasks'.
+function renameCategory(tasks: Task[], from: string, to: string, today: string): Task[] {
+  const name = named(to, "A category");
+  return tasks.map((task) => {
+    if (task.category !== from && !task.steps.some((s) => s.category === from)) return task;
+    return {
+      ...task,
+      category: task.category === from ? name : task.category,
+      steps: task.steps.map((s) => (s.category === from ? { ...s, category: name } : s)),
+      lastTouchedOn: today,
+    };
+  });
+}
+
 function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task[], ctx: TaskContext): Task {
   const { today, now } = ctx;
   const touched = (changes: Partial<Task>): Task => ({ ...task, ...changes, lastTouchedOn: today });
@@ -279,6 +294,8 @@ export function applyTaskAction(tasks: Task[], action: TaskAction, ctx: TaskCont
       return release(tasks, action.taskId, action.stepId, ctx);
     case "tasks.import":
       return importTasks(tasks, action.tasks, ctx);
+    case "tasks.renameCategory":
+      return renameCategory(tasks, action.from, action.to, ctx.today);
   }
 
   const task = find(tasks, action.taskId);

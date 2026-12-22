@@ -31,11 +31,25 @@ function revert<T extends { id: string }>(current: T[], change: ListChange<T>): 
 }
 
 // The wording of the undo bar; null for changes that cannot be taken back.
-function describe(before: AppState, action: Action): string | null {
+export function describe(before: AppState, after: AppState, action: Action): string | null {
   const task = "taskId" in action ? before.tasks.find((t) => t.id === action.taskId) : undefined;
   const step = "stepId" in action ? task?.steps.find((s) => s.id === action.stepId) : undefined;
+  const renamed = (from: string | undefined, to: string) => (from === to.trim() ? null : `Renamed "${from}" to "${to.trim()}"`);
 
   switch (action.type) {
+    case "task.add": {
+      const added = after.tasks.find((t) => !before.tasks.some((b) => b.id === t.id));
+      return `Added "${added?.title}"`;
+    }
+    case "task.update": {
+      const category = action.category.trim() || "Uncategorized";
+      const moved = task?.category === category ? null : `Moved "${task?.title}" to the category "${category}"`;
+      return renamed(task?.title, action.title) ?? moved ?? `Edited "${task?.title}"`;
+    }
+    case "step.add":
+      return `Added "${action.title.trim()}" to "${task?.title}"`;
+    case "step.update":
+      return renamed(step?.title, action.title) ?? `Edited "${step?.title}"`;
     case "step.finish":
       return `Marked "${step?.title}" done`;
     case "task.finish":
@@ -73,13 +87,13 @@ function describe(before: AppState, action: Action): string | null {
   }
 }
 
-// Only the last change is kept: anything that alters tasks or routines replaces or clears it.
-export function remember(before: AppState, after: AppState, action: Action): AppState {
+// Only the last change is kept: anything that alters tasks or routines replaces it, and clears it
+// when there is no wording for it. `clears` does the same for a change that alters neither.
+export function remember(before: AppState, after: AppState, label: string | null, clears = false): AppState {
   const tasks = compare(before.tasks, after.tasks);
   const routines = compare(before.routines, after.routines);
   const touched = [tasks, routines].some((c) => c.restore.length || c.added.length);
-  if (!touched && action.type !== "settings.update") return after;
-  const label = describe(before, action);
+  if (!touched && !clears) return after;
   return { ...after, undo: label ? { label, tasks, routines } : null };
 }
 

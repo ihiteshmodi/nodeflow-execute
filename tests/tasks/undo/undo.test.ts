@@ -92,6 +92,39 @@ describe("undo", () => {
     expect(app.state.undo).toBeNull();
   });
 
+  it.each([
+    ["a new backlog item", (app: World) => app.act({ type: "task.add", title: "Call bank", category: "Home" }), 'Added "Call bank"'],
+    [
+      "a renamed task",
+      (app: World) => app.act({ type: "task.update", taskId: app.task("Fix the gate").id, title: "Gate", category: "Home", details: "", links: [] }),
+      'Renamed "Fix the gate" to "Gate"',
+    ],
+    [
+      "a changed category",
+      (app: World) => app.act({ type: "task.update", taskId: app.task("Fix the gate").id, title: "Fix the gate", category: "Garden", details: "", links: [] }),
+      'Moved "Fix the gate" to the category "Garden"',
+    ],
+    [
+      "a new step",
+      (app: World) => app.act({ type: "step.add", taskId: app.task("Fix the gate").id, title: "Paint", after: [], before: [] }),
+      'Added "Paint" to "Fix the gate"',
+    ],
+    [
+      "a renamed step",
+      (app: World) => app.act({ type: "step.update", taskId: app.task("Fix the gate").id, stepId: app.step("Fix the gate", "Video").id, title: "Film", details: "", links: [] }),
+      'Renamed "Video" to "Film"',
+    ],
+  ])("takes back %s", (_, change, label) => {
+    const app = gate();
+    const before = app.state.tasks;
+
+    change(app);
+    expect(app.state.undo?.label).toBe(label);
+    undo(app);
+
+    expect(app.state.tasks).toEqual(before);
+  });
+
   it("takes back a routine tick", () => {
     const app = world();
     app.act({ type: "routine.create", kind: "chain", title: "Skin", cadence: { kind: "every_day" }, steps: [{ title: "Serum", dependsOn: [] }] });

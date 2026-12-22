@@ -11,6 +11,7 @@
     "import": "vite-node -c vitest.config.mts scripts/import-notes.ts"
   },
   "dependencies": {
+    "lmdb": "^3.5.12",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",

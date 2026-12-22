@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // LMDB is a native module; it must be loaded by Node, not bundled.
+  serverExternalPackages: ["lmdb"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

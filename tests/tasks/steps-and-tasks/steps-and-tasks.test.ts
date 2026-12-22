@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { presentAnalytics } from "@/modules/analytics/analytics-presenter";
-import { createFsStateRepository } from "@/modules/state/fs-state-repository";
+import { readStateFile } from "@/modules/state/state-file";
 import { presentBacklog } from "@/modules/tasks/backlog/backlog-presenter";
 import { addable, presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { taskStatus } from "@/modules/tasks/domain/task";
@@ -173,7 +173,7 @@ describe("steps and tasks", () => {
     );
     await writeFile(file, JSON.stringify({ ...app.state, tasks: saved }));
 
-    const [bank, flosser] = (await createFsStateRepository(file).load()).tasks;
+    const [bank, flosser] = readStateFile(file)!.tasks;
     await rm(dir, { recursive: true, force: true });
 
     expect(bank.steps).toEqual([]);

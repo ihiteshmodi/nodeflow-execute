@@ -27,6 +27,11 @@ Feature: Undo
     And "Video" is still done
     And no further undo is offered
 
+  Scenario: Undo a rename or a new item
+    Given "Fix the gate" was renamed to "Gate"
+    When undo is pressed
+    Then it is called "Fix the gate" again
+
   Scenario: Nothing to undo
     Given nothing has been changed
     Then no undo is offered

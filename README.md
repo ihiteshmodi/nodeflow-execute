@@ -9,9 +9,15 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. No environment variable is needed.
+Open http://localhost:3000. No environment variable is needed, and there is no database to install: `npm run dev` starts the screens, the server and the database together.
 
-App data is stored in `data/state.json`. Pomodoro sessions are appended to `vault/Productivity/pomodoro-log.md`, in the same line format the companion app writes; the folder can be changed in Settings. Both `data/` and `vault/` are git-ignored.
+App data is kept in an [LMDB](https://github.com/kriszyp/lmdb-js) database inside the app, in `data/db/`. The first time the app runs, it copies an existing `data/state.json` into the database and leaves that file untouched as a backup; it is not read again. Pomodoro sessions are appended to `vault/Productivity/pomodoro-log.md`, in the same line format the companion app writes; the folder can be changed in Settings. Both `data/` and `vault/` are git-ignored.
+
+To try things out on a copy of your data, set `NODEFLOW_DATA_DIR` to a folder holding a copy of `data/state.json`:
+
+```bash
+NODEFLOW_DATA_DIR=/tmp/nodeflow-copy npm run dev
+```
 
 ## Bringing in tasks from notes
 

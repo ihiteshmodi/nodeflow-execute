@@ -5,7 +5,7 @@ import { MAX_PLANNED_MINUTES } from "@/modules/pomodoro/log-session/session-limi
 import { applyTaskAction, type TaskAction } from "@/modules/tasks/domain/task-actions";
 import { ActionError } from "@/shared/errors/action-error";
 import { type AppState, type Routine, type Settings } from "./app-state";
-import { remember, takeBack } from "./undo";
+import { describe, remember, takeBack } from "./undo";
 
 export { ActionError };
 
@@ -108,10 +108,20 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
     if (!state.undo) throw new ActionError("Nothing to undo");
     return takeBack(state, state.undo);
   }
-  return remember(state, reduce(state, action, ctx), action);
+  const next = reduce(state, action, ctx);
+  return remember(state, next, describe(state, next, action), action.type === "settings.update");
 }
 
-function reduce(state: AppState, action: Exclude<Action, { type: "undo" }>, ctx: ActionContext): AppState {
+export type Change = Exclude<Action, { type: "undo" }>;
+
+// Several actions saved, and undone, as one change. `work` returns the wording for the undo bar.
+export function applyTogether(state: AppState, ctx: ActionContext, work: (apply: (action: Change) => AppState) => string) {
+  let next = state;
+  const label = work((action) => (next = reduce(next, action, ctx)));
+  return { state: remember(state, next, label), label };
+}
+
+function reduce(state: AppState, action: Change, ctx: ActionContext): AppState {
   const { today } = ctx;
 
   if (isTaskAction(action)) return { ...state, tasks: applyTaskAction(state.tasks, action, ctx) };

@@ -2,7 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFsStateRepository } from "@/modules/state/fs-state-repository";
+import { createLmdbStateRepository } from "@/modules/state/lmdb-state-repository";
+import type { StateRepository } from "@/modules/state/state-repository";
 import { createStateService, type StateService } from "@/modules/state/state-service";
 import { importNotes } from "@/modules/tasks/import-notes/import-notes";
 import { taskStatus } from "@/modules/tasks/domain/task";
@@ -22,6 +23,7 @@ const NOTES = `# 04 — Home
 `;
 
 let dir: string;
+let repo: StateRepository;
 let service: StateService;
 
 beforeEach(async () => {
@@ -29,14 +31,16 @@ beforeEach(async () => {
   await writeFile(path.join(dir, FILE), NOTES);
   await writeFile(path.join(dir, "_Routing_Rules.md"), "- [ ] Not a task\n");
   let ids = 0;
+  repo = createLmdbStateRepository(path.join(dir, "db"), path.join(dir, "state.json"));
   service = createStateService({
-    repo: createFsStateRepository(path.join(dir, "state.json")),
+    repo,
     now: () => new Date("2026-12-22T09:00:00"),
     newId: () => `id-${++ids}`,
   });
 });
 
 afterEach(async () => {
+  await repo.close();
   await rm(dir, { recursive: true, force: true });
 });
 
