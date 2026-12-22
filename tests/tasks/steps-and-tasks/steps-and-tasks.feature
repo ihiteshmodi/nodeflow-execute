@@ -46,6 +46,25 @@ Feature: Steps and tasks
     Then "Winter outfits" has both steps
     And "Photo spots" is gone
 
+  Scenario Outline: Find a backlog step for a task by category or task name
+    Given the task "Water gear for Meghalaya" holds the step "Buy rubber socks"
+    And the loose step "Book a cab" is in the category "Trips Meghalaya"
+    When <word> is searched in the next step box of "Fix the gate"
+    Then <offered> is offered
+
+    Examples:
+      | word          | offered                             |
+      | "meghalaya"   | "Book a cab" and "Buy rubber socks" |
+      | "trips"       | "Book a cab"                        |
+      | "water gear"  | "Buy rubber socks"                  |
+      | "lakshadweep" | nothing                             |
+
+  Scenario: Steps with the word in their title are offered first
+    Given the loose step "Book a cab" is in the category "Trips Meghalaya"
+    And the task "Photo spots" holds the step "Ask about Meghalaya poses"
+    When "meghalaya" is searched in the next step box of "Fix the gate"
+    Then "Ask about Meghalaya poses" is offered before "Book a cab"
+
   Scenario: Pick up a loose step
     When "Buy latch" is picked up
     Then the dashboard shows a task "Buy latch" with 1 step

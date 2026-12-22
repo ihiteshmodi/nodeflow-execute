@@ -112,6 +112,29 @@ describe("steps and tasks", () => {
     expect(inOrder(app, "Winter outfits")).toEqual([["Winter outfits"], ["Photo spots"]]);
   });
 
+  const offered = (app: World, search: string) => addable(app.state, app.task("Fix the gate").id, search).map((c) => c.title);
+
+  it.each([
+    ["meghalaya", ["Book a cab", "Buy rubber socks"]],
+    ["trips", ["Book a cab"]],
+    ["water gear", ["Buy rubber socks"]],
+    ["lakshadweep", []],
+  ])("offers the steps whose category or task name has %j", (search, titles) => {
+    const app = loose("Fix the gate");
+    app.given("Water gear for Meghalaya", { steps: ["Buy rubber socks"] });
+    app.given("Book a cab", { category: "Trips Meghalaya" });
+
+    expect(offered(app, search)).toEqual(titles);
+  });
+
+  it("offers steps with the word in their title first", () => {
+    const app = loose("Fix the gate");
+    app.given("Book a cab", { category: "Trips Meghalaya" });
+    app.given("Photo spots", { steps: ["Ask about Meghalaya poses"] });
+
+    expect(offered(app, "meghalaya")).toEqual(["Ask about Meghalaya poses", "Book a cab"]);
+  });
+
   it("shows a picked-up loose step as a one-step task", () => {
     const app = backlogSteps();
     pickUp(app, "Buy latch");

@@ -80,9 +80,10 @@ export function pickable(state: AppState, search: string) {
 
 const CANDIDATES_SHOWN = 30;
 
-// Steps that can be added to a task: loose ones first, then open steps of other tasks.
+// Steps that can be added to a task: title matches first, then loose ones before open steps of other tasks.
 export function addable(state: AppState, taskId: string, search: string) {
   const wanted = search.trim().toLowerCase();
+  const has = (text: string | null) => (text ?? "").toLowerCase().includes(wanted);
   return state.tasks
     .filter((t) => t.id !== taskId && !t.doneOn)
     .flatMap((t) =>
@@ -92,7 +93,7 @@ export function addable(state: AppState, taskId: string, search: string) {
             .filter((s) => s.state !== "done")
             .map((s) => ({ sourceId: t.id, sourceStepId: s.id, title: s.title, category: s.category ?? t.category, from: t.title })),
     )
-    .filter((c) => c.title.toLowerCase().includes(wanted))
-    .sort((a, b) => Number(a.from !== null) - Number(b.from !== null))
+    .filter((c) => has(c.title) || has(c.category) || has(c.from))
+    .sort((a, b) => Number(has(b.title)) - Number(has(a.title)) || Number(a.from !== null) - Number(b.from !== null))
     .slice(0, CANDIDATES_SHOWN);
 }

@@ -50,7 +50,7 @@ The notes are only read. Each file becomes a category (`04_Home_Maintenance.md` 
 
 ## Pages
 
-- **Dashboard**: one box per picked-up task with four fixed places for its step map (the last finished step, the current one and two ahead), today's routines, due tasks and what you finished today. "+ step" adds a new step or one from the backlog; a step taken from another task is moved after a confirm. Picking up a loose step makes a one-step task.
+- **Dashboard**: one box per picked-up task with four fixed places for its step map (the last finished step, the current one and two ahead), today's routines, due tasks and what you finished today. "+ step" adds a new step or one from the backlog (search by title, category or task name; title matches come first); a step taken from another task is moved after a confirm. Picking up a loose step makes a one-step task.
 - **Backlog**: two sections. **Steps** lists every action (add them here with dates and repeats, or tick loose ones to make a task); **Tasks** lists the named results built from them.
 - **Analytics**: steps and tasks finished, untouched work, focus time, waiting time and routine consistency.
 - **Settings**: timer lengths, vault folder and the hour a new routine day starts.
