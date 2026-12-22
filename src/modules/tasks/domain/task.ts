@@ -9,6 +9,7 @@ export interface Step {
   state: StepState;
   details: string;
   links: string[];
+  category?: string; // kept from the loose step it was, when it differs from the task's
   note?: string; // what it is waiting for
   waitingSince?: string; // ISO; kept after it is done, for the waiting report
   doneAt?: string;
@@ -26,7 +27,7 @@ export interface Task {
   doneOn: string | null;
   clearedOn?: string; // the day a repeating task was last finished
   starred: boolean;
-  waiting: { note: string; since: string } | null; // only for a task without steps
+  waiting: { note: string; since: string } | null; // only for a loose step saved by an earlier version
   createdOn: string;
   lastTouchedOn: string;
   scheduledFor: string | null;
@@ -39,8 +40,9 @@ export type TaskStatus = "backlog" | "doing" | "waiting" | "done";
 export function taskStatus(task: Task): TaskStatus {
   if (task.doneOn) return "done";
   if (!task.pickedOn) return "backlog";
-  const held = task.steps.length
-    ? !task.steps.some((s) => s.state === "ready") && task.steps.some((s) => s.state === "waiting")
-    : task.waiting !== null;
+  const held = !task.steps.some((s) => s.state === "ready") && task.steps.some((s) => s.state === "waiting");
   return held ? "waiting" : "doing";
 }
+
+// What a timer session on a step is filed under; a one-step task named after it would only repeat itself.
+export const sessionGroup = (task: Task, stepTitle: string) => (stepTitle === task.title ? task.category : task.title);

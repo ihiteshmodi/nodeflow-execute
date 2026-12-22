@@ -97,7 +97,7 @@ function TaskBox({ box }: { box: TaskBoxView }) {
           </button>
         </h2>
         <span className="pill border-line text-muted">{box.category}</span>
-        {box.total > 0 && (
+        {box.total > 1 && (
           <span className="text-xs text-muted tabular-nums">
             {box.done} of {box.total} done
           </span>
@@ -146,7 +146,10 @@ function PickUp() {
             }}
           >
             <span>{task.title}</span>
-            <span className="text-xs text-muted">{task.category}</span>
+            <span className="text-xs text-muted">
+              {task.category}
+              {task.steps > 0 && ` · ${task.steps} ${task.steps === 1 ? "step" : "steps"}`}
+            </span>
           </button>
         ))}
       </Popover>

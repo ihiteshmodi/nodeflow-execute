@@ -46,13 +46,33 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
 export function AnalyticsView({ report }: { report: Report }) {
   const [period, setPeriod] = useState<"days" | "weeks">("days");
   const [span, setSpan] = useState<7 | 30>(7);
-  const { untouched, focus, waiting, routines } = report;
+  const { finished, untouched, focus, waiting, routines } = report;
   const rows = [...focus[period]].reverse().filter((r) => r.sessions > 0);
+  const finishedRows = [...finished[period]].reverse().filter((r) => r.steps + r.tasks > 0);
 
   const toggle = (on: boolean) => `pill cursor-pointer ${on ? "border-ready bg-ready/20" : "border-line text-muted"}`;
+  const periodToggle = (
+    <div className="flex gap-2">
+      <button type="button" aria-pressed={period === "days"} className={toggle(period === "days")} onClick={() => setPeriod("days")}>
+        Per day
+      </button>
+      <button type="button" aria-pressed={period === "weeks"} className={toggle(period === "weeks")} onClick={() => setPeriod("weeks")}>
+        Per week
+      </button>
+    </div>
+  );
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <Section title="Finished">
+        {periodToggle}
+        {finishedRows.length === 0 ? (
+          <Empty>Nothing finished yet.</Empty>
+        ) : (
+          <Table head={["When", "Steps", "Tasks"]} rows={finishedRows.map((r) => [r.label, r.steps, r.tasks])} />
+        )}
+      </Section>
+
       <Section title="Untouched work">
         {untouched.length === 0 ? (
           <Empty>Everything picked up was touched today.</Empty>
@@ -62,14 +82,7 @@ export function AnalyticsView({ report }: { report: Report }) {
       </Section>
 
       <Section title="Pomodoro log">
-        <div className="flex gap-2">
-          <button type="button" aria-pressed={period === "days"} className={toggle(period === "days")} onClick={() => setPeriod("days")}>
-            Per day
-          </button>
-          <button type="button" aria-pressed={period === "weeks"} className={toggle(period === "weeks")} onClick={() => setPeriod("weeks")}>
-            Per week
-          </button>
-        </div>
+        {periodToggle}
         {rows.length === 0 ? <Empty>No sessions in this period.</Empty> : <Table head={["When", "Sessions", "Minutes"]} rows={rows.map((r) => [r.label, r.sessions, r.minutes])} />}
         {focus.groups.length > 0 && (
           <div className="space-y-1">

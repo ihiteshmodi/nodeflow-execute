@@ -1,7 +1,8 @@
 import type { LoggedSession } from "@/modules/pomodoro/log-session/pomodoro-log-line";
 import { daysUntouched } from "@/modules/tasks/domain/schedule";
+import { isLoose } from "@/modules/tasks/domain/loose-step";
 import type { AppState } from "@/modules/state/app-state";
-import { addDays, formatDay, weekdayOf } from "@/shared/calendar/calendar-day";
+import { addDays, formatDay, localDate, weekdayOf } from "@/shared/calendar/calendar-day";
 
 const TOP = 5;
 const DAYS_SHOWN = 14;
@@ -71,8 +72,40 @@ function waitingReport(state: AppState) {
   };
 }
 
+function finishedReport(state: AppState, today: string) {
+  const steps: string[] = [];
+  const tasks: string[] = [];
+  for (const task of state.tasks) {
+    // A repeating entry is open again, so the last time it was cleared counts.
+    const finishedOn = task.doneOn ?? task.clearedOn;
+    if (isLoose(task)) {
+      if (finishedOn) steps.push(finishedOn);
+      continue;
+    }
+    if (finishedOn) tasks.push(finishedOn);
+    steps.push(...task.steps.flatMap((s) => (s.state === "done" && s.doneAt ? [localDate(new Date(s.doneAt))] : [])));
+  }
+
+  const count = (label: string, inPeriod: (day: string) => boolean) => ({
+    label,
+    steps: steps.filter(inPeriod).length,
+    tasks: tasks.filter(inPeriod).length,
+  });
+  return {
+    days: Array.from({ length: DAYS_SHOWN }, (_, i) => {
+      const day = addDays(today, i - DAYS_SHOWN + 1);
+      return count(formatDay(day), (d) => d === day);
+    }),
+    weeks: Array.from({ length: WEEKS_SHOWN }, (_, i) => {
+      const start = addDays(monday(today), 7 * (i - WEEKS_SHOWN + 1));
+      return count(`Week of ${formatDay(start)}`, (d) => monday(d) === start);
+    }),
+  };
+}
+
 export function presentAnalytics(state: AppState, sessions: LoggedSession[], today: string, routineDay = today) {
   return {
+    finished: finishedReport(state, today),
     untouched: untouchedReport(state, today),
     focus: focusReport(sessions, today),
     waiting: waitingReport(state),

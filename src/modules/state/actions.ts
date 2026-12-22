@@ -5,6 +5,7 @@ import { MAX_PLANNED_MINUTES } from "@/modules/pomodoro/log-session/session-limi
 import { applyTaskAction, type TaskAction } from "@/modules/tasks/domain/task-actions";
 import { ActionError } from "@/shared/errors/action-error";
 import { type AppState, type Routine, type Settings } from "./app-state";
+import { remember, takeBack } from "./undo";
 
 export { ActionError };
 
@@ -30,7 +31,8 @@ export type Action =
   | { type: "routine.checkNode"; routineId: string; nodeId: string }
   | { type: "routine.checkStage"; routineId: string; stageId: string }
   | { type: "routine.setCadence"; routineId: string; cadence: Recurrence }
-  | { type: "settings.update"; settings: Settings };
+  | { type: "settings.update"; settings: Settings }
+  | { type: "undo" };
 
 function findRoutine<T extends Routine["kind"]>(state: AppState, id: string, kind: T) {
   const routine = state.routines.find((r) => r.id === id);
@@ -102,6 +104,14 @@ function withHistory(routine: Routine, day: string): Routine {
 const isTaskAction = (action: Action): action is TaskAction => /^(task|tasks|step)\./.test(action.type);
 
 export function applyAction(state: AppState, action: Action, ctx: ActionContext): AppState {
+  if (action.type === "undo") {
+    if (!state.undo) throw new ActionError("Nothing to undo");
+    return takeBack(state, state.undo);
+  }
+  return remember(state, reduce(state, action, ctx), action);
+}
+
+function reduce(state: AppState, action: Exclude<Action, { type: "undo" }>, ctx: ActionContext): AppState {
   const { today } = ctx;
 
   if (isTaskAction(action)) return { ...state, tasks: applyTaskAction(state.tasks, action, ctx) };

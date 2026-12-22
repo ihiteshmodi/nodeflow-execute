@@ -1,4 +1,5 @@
 import { daysUntouched, finishedToday, isDue, STALE_AFTER_DAYS } from "@/modules/tasks/domain/schedule";
+import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
 import { taskStatus, type Step, type StepState, type Task } from "@/modules/tasks/domain/task";
 import { placesOf } from "@/modules/tasks/task-map/step-places";
@@ -8,7 +9,7 @@ import { timeAgo } from "@/shared/calendar/time-ago";
 export type DashboardFilter = "all" | "waiting" | "untouched";
 
 export interface NodeView {
-  stepId: string | null; // null is a task without steps, shown as one step
+  stepId: string;
   title: string;
   state: StepState;
   waitingLabel: string | null;
@@ -30,21 +31,8 @@ function stepNode(step: Step, now: number): NodeView {
   };
 }
 
-function ownNode(task: Task, now: number): NodeView {
-  return {
-    stepId: null,
-    title: task.title,
-    state: task.waiting ? "waiting" : "ready",
-    waitingLabel: task.waiting ? waitingLabel(task.waiting.note, task.waiting.since, now) : null,
-    hasDetails: Boolean(task.details || task.links.length),
-    dependsOn: [],
-  };
-}
-
 function box(task: Task, today: string, now: number) {
-  const places = task.steps.length
-    ? placesOf(task.steps).map((place) => place.map((step) => stepNode(step, now)))
-    : [[ownNode(task, now)]];
+  const places = placesOf(task.steps).map((place) => place.map((step) => stepNode(step, now)));
   const unfinished = places.findIndex((place) => place.some((n) => n.state !== "done"));
   const days = daysUntouched(task, today);
   return {
@@ -87,5 +75,24 @@ export function pickable(state: AppState, search: string) {
   const wanted = search.trim().toLowerCase();
   return state.tasks
     .filter((t) => taskStatus(t) === "backlog" && `${t.title} ${t.category}`.toLowerCase().includes(wanted))
-    .map(brief);
+    .map((t) => ({ ...brief(t), steps: t.steps.length }));
+}
+
+const CANDIDATES_SHOWN = 30;
+
+// Steps that can be added to a task: loose ones first, then open steps of other tasks.
+export function addable(state: AppState, taskId: string, search: string) {
+  const wanted = search.trim().toLowerCase();
+  return state.tasks
+    .filter((t) => t.id !== taskId && !t.doneOn)
+    .flatMap((t) =>
+      isLoose(t)
+        ? [{ sourceId: t.id, sourceStepId: null as string | null, title: t.title, category: t.category, from: null as string | null }]
+        : t.steps
+            .filter((s) => s.state !== "done")
+            .map((s) => ({ sourceId: t.id, sourceStepId: s.id, title: s.title, category: s.category ?? t.category, from: t.title })),
+    )
+    .filter((c) => c.title.toLowerCase().includes(wanted))
+    .sort((a, b) => Number(a.from !== null) - Number(b.from !== null))
+    .slice(0, CANDIDATES_SHOWN);
 }

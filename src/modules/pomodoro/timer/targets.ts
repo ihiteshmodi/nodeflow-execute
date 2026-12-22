@@ -1,6 +1,6 @@
 import { isDueOn } from "@/modules/execution/recurrence/recurrence";
 import { chainGraph } from "@/modules/execution/tracking/routine-chain";
-import { taskStatus } from "@/modules/tasks/domain/task";
+import { sessionGroup, taskStatus } from "@/modules/tasks/domain/task";
 import type { AppState } from "@/modules/state/app-state";
 import type { PomodoroTarget } from "./timer";
 
@@ -15,15 +15,11 @@ const pickedTasks = (state: AppState) =>
     .filter((t) => ["doing", "waiting"].includes(taskStatus(t)))
     .sort((a, b) => Number(b.starred) - Number(a.starred));
 
-// The next steps of one picked-up task; a task without steps is one itself.
+// The next steps of one picked-up task.
 function taskTargets(task: AppState["tasks"][number]): PomodoroTarget[] {
-  if (!task.steps.length) {
-    if (task.waiting) return [];
-    return [{ key: `${task.id}:`, itemType: "task", label: task.title, taskName: task.category }];
-  }
   return task.steps
     .filter((s) => s.state === "ready")
-    .map((s) => ({ key: `${task.id}:${s.id}`, itemType: "task" as const, label: s.title, taskName: task.title, stepId: s.id }));
+    .map((s) => ({ key: `${task.id}:${s.id}`, itemType: "task" as const, label: s.title, taskName: sessionGroup(task, s.title), stepId: s.id }));
 }
 
 export function readyTargets(state: AppState, today: string): PomodoroTarget[] {

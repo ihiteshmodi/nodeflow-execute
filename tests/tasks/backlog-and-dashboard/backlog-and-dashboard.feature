@@ -71,9 +71,9 @@ Feature: Backlog and dashboard
     Given "A" is done and "B" and "C" both come after "A"
     Then "B" and "C" are stacked in the same place
 
-  Scenario: A task without steps
+  Scenario: A one-step task
     Given "Call the bank" is picked up
-    When it is finished
+    When its step is finished
     Then it leaves the dashboard
     And it is listed under finished today
 

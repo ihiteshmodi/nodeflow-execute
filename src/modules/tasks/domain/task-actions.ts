@@ -2,6 +2,7 @@ import { nextDueOn, type Recurrence } from "@/modules/execution/recurrence/recur
 import { addDays } from "@/shared/calendar/calendar-day";
 import { ActionError } from "@/shared/errors/action-error";
 import { parseTitle, schedule } from "./schedule";
+import { asLoose, blankStep, isLoose, withOwnStep } from "./loose-step";
 import * as graph from "./step-graph";
 import type { Step, Task } from "./task";
 
@@ -28,12 +29,12 @@ export type TaskAction =
   | ({ type: "task.putBack" } & OnTask)
   | ({ type: "task.finish" } & OnTask)
   | ({ type: "task.reopen" } & OnTask)
-  | ({ type: "task.wait"; note?: string } & OnTask)
-  | ({ type: "task.resume" } & OnTask)
   | ({ type: "task.star"; starred: boolean } & OnTask)
-  | { type: "task.combine"; taskIds: string[]; title: string }
+  | { type: "task.make"; title: string; sourceIds: string[] }
   | { type: "tasks.import"; tasks: ImportedTask[] }
   | ({ type: "step.add"; title: string; after: string[]; before: string[] } & OnTask)
+  | ({ type: "step.take"; sourceId: string; sourceStepId: string | null; after: string[]; before: string[] } & OnTask)
+  | ({ type: "step.release" } & OnStep)
   | ({ type: "step.connect"; from: string; to: string } & OnTask)
   | ({ type: "step.disconnect"; from: string; to: string } & OnTask)
   | ({ type: "step.move"; afterId: string } & OnStep)
@@ -83,21 +84,12 @@ function blankTask(ctx: TaskContext, title: string, category: string): Task {
   };
 }
 
-const blankStep = (id: string, title: string, details = "", links: string[] = []): Step => ({
-  id,
-  title,
-  details,
-  links,
-  dependsOn: [],
-  state: "ready",
-});
-
 // A finished task leaves the dashboard. A repeating one goes back to the backlog for its next day.
 function complete(task: Task, today: string): Task {
   const rest = { ...task, starred: false, waiting: null, lastTouchedOn: today };
   const next = task.repeat ? nextDueOn(task.repeat, addDays(today, 1)) : null;
   if (!next) return { ...rest, doneOn: today };
-  return { ...rest, steps: graph.restart(task.steps), pickedOn: null, clearedOn: today, scheduledFor: next };
+  return asLoose({ ...rest, steps: graph.restart(task.steps), pickedOn: null, clearedOn: today, scheduledFor: next });
 }
 
 // The step map decides whether a task with steps is finished.
@@ -107,36 +99,70 @@ function withSteps(task: Task, steps: Step[], today: string): Task {
   return next.doneOn && steps.length ? { ...next, doneOn: null, pickedOn: next.pickedOn ?? today } : next;
 }
 
-// A task with no steps is shown as one step; adding to it makes that step real.
-function ownStep(task: Task, ctx: TaskContext): Step {
-  const step = blankStep(ctx.newId(), task.title);
-  if (task.doneOn) return { ...step, state: "done", doneAt: ctx.now };
-  if (!task.waiting) return step;
-  return { ...step, state: "waiting", note: task.waiting.note, waitingSince: task.waiting.since };
+function find(tasks: Task[], id: string): Task {
+  const task = tasks.find((t) => t.id === id);
+  if (!task) throw new ActionError(`Unknown task: ${id}`);
+  return task;
 }
 
-function combine(tasks: Task[], taskIds: string[], name: string, ctx: TaskContext): Task[] {
-  const chosen = [...new Set(taskIds)].map((id) => {
-    const task = tasks.find((t) => t.id === id);
-    if (!task) throw new ActionError(`Unknown task: ${id}`);
-    if (task.pickedOn || task.doneOn) throw new ActionError(`Only backlog tasks can be combined: ${task.title}`);
-    return task;
-  });
-  if (chosen.length < 2) throw new ActionError("Choose at least two tasks to combine");
+const replace = (tasks: Task[], task: Task) => tasks.map((t) => (t.id === task.id ? task : t));
 
-  const steps = chosen.flatMap((t) => (t.steps.length ? t.steps : [blankStep(ctx.newId(), t.title, t.details, t.links)]));
-  const combined: Task = {
-    ...blankTask(ctx, named(name, "The combined task"), chosen[0].category),
-    details: chosen
-      .filter((t) => t.steps.length && t.details)
-      .map((t) => `${t.title}: ${t.details}`)
-      .join("\n"),
-    links: chosen.filter((t) => t.steps.length).flatMap((t) => t.links),
-    steps,
-    sources: chosen.flatMap((t) => t.sources),
-  };
+// Builds a task out of loose steps, to be done in the order they were chosen.
+function make(tasks: Task[], sourceIds: string[], name: string, ctx: TaskContext): Task[] {
+  const chosen = [...new Set(sourceIds)].map((id) => find(tasks, id));
+  if (!chosen.length) throw new ActionError("A task needs at least one step");
+  for (const entry of chosen) {
+    if (!isLoose(entry)) throw new ActionError(`"${entry.title}" is a task, or already belongs to one`);
+    if (entry.doneOn) throw new ActionError(`"${entry.title}" is already finished`);
+  }
+  const title = named(name, "A task");
+  const own = chosen.map((entry) => withOwnStep(entry, ctx.newId()));
+  // One step keeps its entry, and with it any date or repeat rule.
+  if (own.length === 1) return replace(tasks, { ...own[0], title, lastTouchedOn: ctx.today });
+
+  const steps = own.reduce<Step[]>((done, { steps: [step] }) => graph.addStep(done, step, done.slice(-1).map((s) => s.id), []), []);
+  const made: Task = { ...blankTask(ctx, title, chosen[0].category), steps, sources: chosen.flatMap((t) => t.sources) };
   const gone = new Set(chosen.map((t) => t.id));
-  return [...tasks.filter((t) => !gone.has(t.id)), combined];
+  return [...tasks.filter((t) => !gone.has(t.id)), made];
+}
+
+// Moves a loose step, or a step of another task, into a task. A task left with no steps disappears.
+function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>, ctx: TaskContext): Task[] {
+  const target = find(tasks, action.taskId);
+  const source = find(tasks, action.sourceId);
+  if (source.id === target.id) throw new ActionError(`That step is already part of "${target.title}"`);
+  if (isLoose(target)) throw new ActionError(`Pick up "${target.title}" first`);
+
+  let step: Step;
+  let remaining: Step[] = [];
+  if (action.sourceStepId === null) {
+    if (!isLoose(source) || source.doneOn) throw new ActionError(`"${source.title}" is not a loose step`);
+    step = withOwnStep(source, ctx.newId()).steps[0];
+  } else {
+    const found = graph.requireStep(source.steps, action.sourceStepId);
+    step = { ...found, category: found.category ?? source.category };
+    remaining = graph.deleteStep(source.steps, found.id);
+  }
+
+  const steps = graph.addStep(target.steps, step, action.after, action.before);
+  const sources = remaining.length ? target.sources : [...target.sources, ...source.sources];
+  const next = replace(tasks, withSteps({ ...target, sources }, steps, ctx.today));
+  return remaining.length ? replace(next, withSteps(source, remaining, ctx.today)) : next.filter((t) => t.id !== source.id);
+}
+
+function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext): Task[] {
+  const source = find(tasks, taskId);
+  const step = graph.requireStep(source.steps, stepId);
+  const remaining = graph.deleteStep(source.steps, stepId);
+  const entry: Task = {
+    ...blankTask(ctx, step.title, step.category ?? source.category),
+    details: step.details,
+    links: step.links,
+    doneOn: step.state === "done" ? ctx.today : null,
+    sources: remaining.length ? [] : source.sources,
+  };
+  const kept = remaining.length ? [withSteps(source, remaining, ctx.today)] : [];
+  return tasks.flatMap((t) => (t.id === source.id ? [...kept, entry] : [t]));
 }
 
 function importTasks(tasks: Task[], incoming: ImportedTask[], ctx: TaskContext): Task[] {
@@ -170,12 +196,15 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
         details: action.details.trim(),
         links: webLinks(action.links),
       });
-    case "task.pickUp":
+    case "task.pickUp": {
       if (task.doneOn) throw new ActionError(`"${task.title}" is already finished`);
-      return task.pickedOn ? task : touched({ pickedOn: today });
+      if (task.pickedOn) return task;
+      const ready = isLoose(task) ? withOwnStep(task, ctx.newId()) : task;
+      return { ...ready, pickedOn: today, lastTouchedOn: today };
+    }
     case "task.putBack":
       picked();
-      return touched({ pickedOn: null, starred: false });
+      return asLoose(touched({ pickedOn: null, starred: false }));
     case "task.finish": {
       if (task.doneOn) return task;
       const open = task.steps.filter((s) => s.state !== "done").length;
@@ -184,16 +213,12 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
     }
     case "task.reopen": {
       if (!task.doneOn) return task;
+      // A loose step goes back to the backlog; a task goes back to the dashboard.
+      if (isLoose(task)) return touched({ doneOn: null, pickedOn: null });
       const last = graph.lastSteps(task.steps);
       const reopened = last.reduce((next, id) => graph.reopenStep(next, id), task.steps);
       return touched({ doneOn: null, pickedOn: task.pickedOn ?? today, steps: reopened });
     }
-    case "task.wait":
-      picked();
-      if (task.steps.length) throw new ActionError(`Choose which step of "${task.title}" is waiting`);
-      return touched({ waiting: { note: action.note?.trim() ?? "", since: task.waiting?.since ?? now } });
-    case "task.resume":
-      return touched({ waiting: null });
     case "task.star": {
       if (!action.starred) return { ...task, starred: false };
       picked();
@@ -204,9 +229,9 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
     }
     case "step.add": {
       const step = { id: ctx.newId(), title: named(action.title, "A step"), details: "", links: [] };
-      if (task.steps.length) return steps(graph.addStep(task.steps, step, action.after, action.before));
-      const own = ownStep(task, ctx);
-      return { ...withSteps(task, graph.addStep([own], step, [own.id], []), today), waiting: null };
+      if (!isLoose(task)) return steps(graph.addStep(task.steps, step, action.after, action.before));
+      const base = withOwnStep(task, ctx.newId(), now);
+      return withSteps(base, graph.addStep(base.steps, step, [base.steps[0].id], []), today);
     }
     case "step.connect":
       return steps(graph.connect(task.steps, action.from, action.to));
@@ -246,15 +271,19 @@ export function applyTaskAction(tasks: Task[], action: TaskAction, ctx: TaskCont
       const task = blankTask(ctx, named(parsed.title, "A task"), action.category);
       return [...tasks, { ...task, ...when, details: action.details?.trim() ?? "" }];
     }
-    case "task.combine":
-      return combine(tasks, action.taskIds, action.title, ctx);
+    case "task.make":
+      return make(tasks, action.sourceIds, action.title, ctx);
+    case "step.take":
+      return take(tasks, action, ctx);
+    case "step.release":
+      return release(tasks, action.taskId, action.stepId, ctx);
     case "tasks.import":
       return importTasks(tasks, action.tasks, ctx);
   }
 
-  const task = tasks.find((t) => t.id === action.taskId);
-  if (!task) throw new ActionError(`Unknown task: ${action.taskId}`);
+  const task = find(tasks, action.taskId);
   if (action.type === "task.delete") return tasks.filter((t) => t.id !== task.id);
   const changed = changeTask(task, action, tasks, ctx);
-  return tasks.map((t) => (t.id === task.id ? changed : t));
+  if (action.type === "step.delete" && isLoose(changed)) return tasks.filter((t) => t.id !== task.id);
+  return replace(tasks, changed);
 }

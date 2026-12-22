@@ -63,18 +63,18 @@ describe("backlog and dashboard rules", () => {
     expect(app.states("Update CV").Publish).toBe("ready");
   });
 
-  it("finishes a task without steps", () => {
+  it("finishes a one-step task with its step", () => {
     const app = world();
     app.given("Call the bank", { picked: true });
-    app.act({ type: "task.finish", taskId: id(app, "Call the bank") });
+    app.finishStep("Call the bank", "Call the bank");
 
     expect(app.task("Call the bank")).toMatchObject({ doneOn: "2026-12-22" });
   });
 
-  it("makes the task itself the first step when a step is added to it", () => {
+  it("keeps the task as the first step when a step is added after it", () => {
     const app = world();
     app.given("Gym bag", { picked: true });
-    app.act({ type: "step.add", taskId: id(app, "Gym bag"), title: "Add the belt", after: [], before: [] });
+    app.act({ type: "step.add", taskId: id(app, "Gym bag"), title: "Add the belt", after: [app.step("Gym bag", "Gym bag").id], before: [] });
 
     expect(app.states("Gym bag")).toEqual({ "Gym bag": "ready", "Add the belt": "locked" });
   });
@@ -106,9 +106,9 @@ describe("backlog and dashboard rules", () => {
     const app = world(); // a Tuesday
     app.act({ type: "task.add", title: "Place order", category: "Home", repeat: { kind: "weekdays", days: [2] } });
     app.act({ type: "task.pickUp", taskId: id(app, "Place order") });
-    app.act({ type: "task.finish", taskId: id(app, "Place order") });
+    app.finishStep("Place order", "Place order");
 
-    expect(app.task("Place order")).toMatchObject({ doneOn: null, pickedOn: null, scheduledFor: "2026-12-29", clearedOn: "2026-12-22" });
+    expect(app.task("Place order")).toMatchObject({ steps: [], doneOn: null, pickedOn: null, scheduledFor: "2026-12-29", clearedOn: "2026-12-22" });
   });
 
   it("reads a date word at the end of a new task's name", () => {

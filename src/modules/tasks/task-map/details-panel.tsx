@@ -2,11 +2,13 @@
 
 import { Trash2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
 import type { Step, Task } from "@/modules/tasks/domain/task";
 import { taskStatus } from "@/modules/tasks/domain/task";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Modal } from "@/shared/ui/modal";
+import { StepPicker } from "./step-picker";
 
 export function DetailsPanel() {
   const { ui } = useApp();
@@ -16,7 +18,6 @@ export function DetailsPanel() {
   if (!ready || !panel || !task) return null;
   const step = task.steps.find((s) => s.id === panel.stepId);
   const close = () => ui.openPanel(null);
-
   return (
     <Modal label={step ? step.title : task.title} side onClose={close}>
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -25,7 +26,7 @@ export function DetailsPanel() {
             ← {task.title}
           </button>
         ) : (
-          <h2 className="font-semibold">Task</h2>
+          <h2 className="font-semibold">{isLoose(task) ? "Step" : "Task"}</h2>
         )}
         <button type="button" className="btn-icon" aria-label="Close" onClick={close}>
           <X size={16} />
@@ -92,8 +93,8 @@ function TaskDetails({ task }: { task: Task }) {
   const { app, ui } = useApp();
   const { state } = useAppView();
   const [category, setCategory] = useState(task.category);
-  const [newStep, setNewStep] = useState("");
   const status = taskStatus(task);
+  const loose = isLoose(task);
   const categories = [...new Set(state.tasks.map((t) => t.category))].sort();
   const on = (type: "task.pickUp" | "task.putBack" | "task.finish" | "task.reopen") => void app.dispatch({ type, taskId: task.id });
 
@@ -109,32 +110,22 @@ function TaskDetails({ task }: { task: Task }) {
       </Fields>
       {task.section && <p className="text-xs text-muted">From section: {task.section}</p>}
 
-      <section className="space-y-1">
-        <h3 className="text-sm font-semibold">Steps</h3>
-        {task.steps.length === 0 && <p className="text-sm text-muted">No steps yet.</p>}
-        <ul>
-          {task.steps.map((s) => (
-            <li key={s.id}>
-              <button type="button" className="popover-item flex-row justify-between gap-2" onClick={() => ui.openPanel({ taskId: task.id, stepId: s.id })}>
-                <span>{s.title}</span>
-                <span className="shrink-0 text-xs text-muted">{s.state === "ready" ? "next" : s.state}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void app.dispatch({ type: "step.add", taskId: task.id, title: newStep, after: lastSteps(task.steps), before: [] }).then((added) => added && setNewStep(""));
-          }}
-        >
-          <input className="field" aria-label="New step" placeholder="New step" value={newStep} onChange={(e) => setNewStep(e.target.value)} />
-          <button type="submit" className="btn-ghost" disabled={!newStep.trim()}>
-            Add
-          </button>
-        </form>
-      </section>
+      {!loose && (
+        <section className="space-y-1">
+          <h3 className="text-sm font-semibold">Steps</h3>
+          <ul>
+            {task.steps.map((s) => (
+              <li key={s.id}>
+                <button type="button" className="popover-item flex-row justify-between gap-2" onClick={() => ui.openPanel({ taskId: task.id, stepId: s.id })}>
+                  <span>{s.title}</span>
+                  <span className="shrink-0 text-xs text-muted">{s.state === "ready" ? "next" : s.state}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <StepPicker taskId={task.id} after={lastSteps(task.steps)} before={[]} />
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
         {status === "backlog" && (
@@ -153,7 +144,7 @@ function TaskDetails({ task }: { task: Task }) {
           </button>
         ) : (
           <button type="button" className="btn-ghost" onClick={() => on("task.finish")}>
-            Finish task
+            {loose ? "Mark done" : "Finish task"}
           </button>
         )}
         <button
@@ -174,8 +165,7 @@ function TaskDetails({ task }: { task: Task }) {
 function StepDetails({ task, step }: { task: Task; step: Step }) {
   const { app, ui } = useApp();
   const [newStep, setNewStep] = useState("");
-  const ids = { taskId: task.id, stepId: step.id };
-  const others = task.steps.filter((s) => s.id !== step.id);
+  const ids = { taskId: task.id, stepId: step.id };  const others = task.steps.filter((s) => s.id !== step.id);
   const followers = others.filter((s) => s.dependsOn.includes(step.id)).map((s) => s.id);
 
   const add = (after: string[], before: string[]) =>
@@ -232,6 +222,14 @@ function StepDetails({ task, step }: { task: Task; step: Step }) {
             Reopen step
           </button>
         )}
+        <button
+          type="button"
+          className="btn-ghost"
+          title="List it in the backlog as a loose step"
+          onClick={() => void app.dispatch({ type: "step.release", ...ids }).then((gone) => gone && ui.openPanel(null))}
+        >
+          Remove from task
+        </button>
         <button
           type="button"
           className="btn-ghost ml-auto text-alert"

@@ -3,6 +3,9 @@ import type { Step, StepState } from "@/modules/tasks/domain/task";
 export const VISIBLE_PLACES = 4;
 const ARROW_JUMP = 2;
 
+// A task box always shows the same number of places; the unused ones are empty.
+export const boxSlots = <T>(places: T[]): (T | null)[] => Array.from({ length: VISIBLE_PLACES }, (_, i) => places[i] ?? null);
+
 // A step's place is how many steps must happen before it; side-by-side steps share a place.
 export function placesOf(steps: Step[]): Step[][] {
   const byId = new Map(steps.map((s) => [s.id, s]));

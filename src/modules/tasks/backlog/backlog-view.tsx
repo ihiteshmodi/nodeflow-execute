@@ -3,38 +3,56 @@
 import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { addDays } from "@/shared/calendar/calendar-day";
+import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
-import { presentBacklog, type BacklogRow } from "./backlog-presenter";
+import { presentBacklog, type BacklogRow, type BacklogSection } from "./backlog-presenter";
 import { REPEAT_OPTIONS, repeatRule, type RepeatOption } from "./repeat-options";
 
 export function BacklogView() {
   const { app } = useApp();
   const { state, today } = useAppView();
+  const [section, setSection] = useState<BacklogSection>("steps");
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [done, setDone] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [combinedName, setCombinedName] = useState("");
-  const view = presentBacklog(state, today, { category, search, done });
-  // Tasks that have since left the backlog drop out of the selection.
-  const selected = chosen.filter((id) => state.tasks.some((t) => t.id === id && !t.pickedOn && !t.doneOn));
+  const [taskName, setTaskName] = useState("");
+  const view = presentBacklog(state, today, { section, category, search, done });
+  // Steps that have since left the loose list drop out of the selection.
+  const selected = chosen.filter((id) => state.tasks.some((t) => t.id === id && isLoose(t) && !t.doneOn));
   const total = view.categories.reduce((sum, c) => sum + c.count, 0);
   const chip = (on: boolean) => `pill cursor-pointer ${on ? "border-ready bg-ready/20" : "border-line text-muted"}`;
 
-  async function combine() {
-    if (!(await app.dispatch({ type: "task.combine", taskIds: selected, title: combinedName }))) return;
+  async function make() {
+    if (!(await app.dispatch({ type: "task.make", sourceIds: selected, title: taskName }))) return;
     setChosen([]);
-    setCombinedName("");
+    setTaskName("");
+  }
+
+  function show(next: BacklogSection) {
+    setSection(next);
+    setCategory(null);
   }
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-5">
       <h1 className="text-lg font-semibold">Backlog</h1>
-      <AddTask categories={[...new Set(state.tasks.map((t) => t.category))].sort()} />
+      <div className="flex gap-2" role="group" aria-label="Sections">
+        <button type="button" aria-pressed={section === "steps"} className={section === "steps" ? "btn-done" : "btn-ghost"} onClick={() => show("steps")}>
+          Steps
+        </button>
+        <button type="button" aria-pressed={section === "tasks"} className={section === "tasks" ? "btn-done" : "btn-ghost"} onClick={() => show("tasks")}>
+          Tasks
+        </button>
+      </div>
+      <p className="text-sm text-muted">
+        {section === "steps" ? "Every single action. Tick some loose ones to make a task." : "Named results, each made of one or more steps."}
+      </p>
+      {section === "steps" && <AddStepForm categories={[...new Set(state.tasks.map((t) => t.category))].sort()} />}
 
       <div className="flex flex-wrap items-center gap-2">
-        <input className="field max-w-xs" placeholder="Search" aria-label="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input className="field max-w-xs" placeholder="Search" aria-label={`Search ${section}`} value={search} onChange={(e) => setSearch(e.target.value)} />
         <button type="button" aria-pressed={!done} className={chip(!done)} onClick={() => setDone(false)}>
           Open
         </button>
@@ -53,18 +71,18 @@ export function BacklogView() {
         ))}
       </div>
 
-      {selected.length > 0 && (
+      {section === "steps" && selected.length > 0 && (
         <form
           className="card sticky top-18 z-10 flex flex-wrap items-center gap-2 border-ready p-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void combine();
+            void make();
           }}
         >
           <span className="text-sm">{selected.length} selected</span>
-          <input className="field max-w-sm flex-1" placeholder="Name of the combined task" aria-label="Name of the combined task" value={combinedName} onChange={(e) => setCombinedName(e.target.value)} />
-          <button type="submit" className="btn-done" disabled={selected.length < 2 || !combinedName.trim()}>
-            Combine into one task
+          <input className="field max-w-sm flex-1" placeholder="Task name: the result you want" aria-label="Task name" value={taskName} onChange={(e) => setTaskName(e.target.value)} />
+          <button type="submit" className="btn-done" disabled={!taskName.trim()}>
+            Make a task
           </button>
           <button type="button" className="btn-ghost" onClick={() => setChosen([])}>
             Clear
@@ -76,16 +94,18 @@ export function BacklogView() {
       {view.groups.map((group) => (
         <section key={group.category} aria-label={group.category} className="space-y-1">
           <h2 className="text-sm font-semibold text-muted">
-            {group.category} ({group.tasks.length})
+            {group.category} ({group.rows.length})
           </h2>
           <ul className="card divide-y divide-line">
-            {group.tasks.map((task) => (
+            {group.rows.map((row) => (
               <Row
-                key={task.id}
-                task={task}
+                key={row.key}
+                row={row}
+                section={section}
                 done={done}
-                selected={selected.includes(task.id)}
-                onSelect={(on) => setChosen(on ? [...selected, task.id] : selected.filter((id) => id !== task.id))}
+                selected={selected.includes(row.taskId)}
+                // Ticking order is the order the steps are done in.
+                onSelect={(on) => setChosen(on ? [...selected, row.taskId] : selected.filter((id) => id !== row.taskId))}
               />
             ))}
           </ul>
@@ -95,40 +115,68 @@ export function BacklogView() {
   );
 }
 
-function Row({ task, done, selected, onSelect }: { task: BacklogRow; done: boolean; selected: boolean; onSelect: (on: boolean) => void }) {
+function Row({
+  row,
+  section,
+  done,
+  selected,
+  onSelect,
+}: {
+  row: BacklogRow;
+  section: BacklogSection;
+  done: boolean;
+  selected: boolean;
+  onSelect: (on: boolean) => void;
+}) {
   const { app, ui } = useApp();
+  const inTask = row.stepId !== null; // a step listed under its task; it is worked on from the task
+  const loose = section === "steps" && !inTask;
+  const on = (type: "task.pickUp" | "task.putBack" | "task.finish" | "task.reopen") => void app.dispatch({ type, taskId: row.taskId });
 
   return (
     <li className="flex items-center gap-3 px-3 py-2 text-sm">
-      {!done && <input type="checkbox" className="accent-ready" aria-label={`Select ${task.title}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} />}
-      <button type="button" className="min-w-0 flex-1 cursor-pointer text-left break-words hover:underline" onClick={() => ui.openPanel({ taskId: task.id, stepId: null })}>
-        {task.title}
+      {section === "steps" && !done && (
+        <input
+          type="checkbox"
+          className="accent-ready disabled:opacity-20"
+          aria-label={`Select ${row.title}`}
+          title={inTask ? "Already part of a task" : undefined}
+          disabled={inTask}
+          checked={selected}
+          onChange={(e) => onSelect(e.target.checked)}
+        />
+      )}
+      <button type="button" className="min-w-0 flex-1 cursor-pointer text-left break-words hover:underline" onClick={() => ui.openPanel({ taskId: row.taskId, stepId: row.stepId })}>
+        {row.title}
       </button>
-      {task.steps > 0 && (
+      {row.taskTitle && (
+        <button type="button" className="pill max-w-52 cursor-pointer border-line text-muted hover:text-ink" title={`Part of ${row.taskTitle}`} onClick={() => ui.openPanel({ taskId: row.taskId, stepId: null })}>
+          <span className="truncate">{row.taskTitle}</span>
+        </button>
+      )}
+      {section === "tasks" && (
         <span className="text-xs whitespace-nowrap text-muted tabular-nums">
-          {task.stepsDone}/{task.steps} steps
+          {row.stepsDone}/{row.steps} steps
         </span>
       )}
-      {task.when && <span className={`pill ${task.due ? "border-wait/60 text-wait" : "border-line text-muted"}`}>{task.when}</span>}
-      {task.repeats && <span className="text-xs text-muted">repeats</span>}
-      {done ? (
-        <>
-          <span className="text-xs text-muted">{task.doneOn}</span>
-          <button type="button" className="btn-ghost text-xs" onClick={() => void app.dispatch({ type: "task.reopen", taskId: task.id })}>
-            Reopen
-          </button>
-        </>
-      ) : (
-        <>
-          {task.steps === 0 && (
-            <button type="button" className="btn-icon" aria-label={`Finish ${task.title}`} title="Already done" onClick={() => void app.dispatch({ type: "task.finish", taskId: task.id })}>
-              <Check size={14} />
-            </button>
-          )}
-          <button type="button" className="btn-ghost text-xs" onClick={() => void app.dispatch({ type: "task.pickUp", taskId: task.id })}>
-            Pick up
-          </button>
-        </>
+      {section === "tasks" && row.picked && <span className="pill border-ready text-ready">on dashboard</span>}
+      {row.when && <span className={`pill ${row.due ? "border-wait/60 text-wait" : "border-line text-muted"}`}>{row.when}</span>}
+      {row.repeats && <span className="text-xs text-muted">repeats</span>}
+      {done && <span className="text-xs text-muted">{row.doneOn}</span>}
+      {done && !inTask && (
+        <button type="button" className="btn-ghost text-xs" onClick={() => on("task.reopen")}>
+          Reopen
+        </button>
+      )}
+      {!done && loose && (
+        <button type="button" className="btn-icon" aria-label={`Finish ${row.title}`} title="Mark done" onClick={() => on("task.finish")}>
+          <Check size={14} />
+        </button>
+      )}
+      {!done && !inTask && (
+        <button type="button" className="btn-ghost text-xs" onClick={() => on(row.picked ? "task.putBack" : "task.pickUp")}>
+          {row.picked ? "Put back" : "Pick up"}
+        </button>
       )}
     </li>
   );
@@ -136,7 +184,7 @@ function Row({ task, done, selected, onSelect }: { task: BacklogRow; done: boole
 
 type When = "today" | "tomorrow" | "pick" | null;
 
-function AddTask({ categories }: { categories: string[] }) {
+function AddStepForm({ categories }: { categories: string[] }) {
   const { app } = useApp();
   const { today } = useAppView();
   const [title, setTitle] = useState("");
@@ -168,7 +216,7 @@ function AddTask({ categories }: { categories: string[] }) {
       }}
     >
       <div className="flex flex-wrap gap-2">
-        <input className="field min-w-48 flex-1" placeholder="Add a task, e.g. Place order Fri" aria-label="New task" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="field min-w-48 flex-1" placeholder="Add a step, e.g. Place order Fri" aria-label="New step" value={title} onChange={(e) => setTitle(e.target.value)} />
         <input className="field w-48" placeholder="Category" aria-label="Category" list="new-task-categories" value={category} onChange={(e) => setCategory(e.target.value)} />
         <datalist id="new-task-categories">
           {categories.map((c) => (
@@ -176,7 +224,7 @@ function AddTask({ categories }: { categories: string[] }) {
           ))}
         </datalist>
         <button type="submit" className="btn-done" disabled={!title.trim() || needsDays}>
-          <Plus size={14} /> Add task
+          <Plus size={14} /> Add step
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -215,7 +263,7 @@ function AddTask({ categories }: { categories: string[] }) {
       {(repeat === "days" || repeat === "weekly") && (
         <DayToggles value={days} onChange={(next) => setDays(repeat === "weekly" ? next.filter((d) => !days.includes(d)) : next)} />
       )}
-      {needsDays && <p className="text-xs text-wait">Choose a day to save this task.</p>}
+      {needsDays && <p className="text-xs text-wait">Choose a day to save this step.</p>}
     </form>
   );
 }

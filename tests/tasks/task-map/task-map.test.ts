@@ -99,22 +99,3 @@ describe("task map", () => {
     expect(app.states(GATE)).toEqual({ Video: "done", "Buy latch": "ready", Install: "locked" });
   });
 });
-
-describe("combining tasks", () => {
-  it("turns separate tasks into the steps of one", () => {
-    const app = world();
-    app.given("Get quotes");
-    app.given("Check society rules");
-
-    app.act({ type: "task.combine", taskIds: app.state.tasks.map((t) => t.id), title: "Install a door camera" });
-
-    expect(app.state.tasks.map((t) => t.title)).toEqual(["Install a door camera"]);
-    expect(app.states("Install a door camera")).toEqual({ "Get quotes": "ready", "Check society rules": "ready" });
-  });
-
-  it("needs at least two tasks", () => {
-    const app = world();
-    app.given("Get quotes");
-    expect(() => app.act({ type: "task.combine", taskIds: [app.task("Get quotes").id], title: "Camera" })).toThrow(/at least two/);
-  });
-});

@@ -1,6 +1,7 @@
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import type { Task } from "@/modules/tasks/domain/task";
 import type { RoutineStage } from "@/modules/execution/tracking/routine-stages";
+import type { UndoRecord } from "./undo";
 
 export interface RoutineNode {
   id: string;
@@ -31,12 +32,14 @@ export interface AppState {
   tasks: Task[];
   routines: Routine[];
   settings: Settings;
+  undo: UndoRecord | null; // how to take back the last change
 }
 
 export function emptyState(): AppState {
   return {
     tasks: [],
     routines: [],
+    undo: null,
     settings: { resetHour: 0, vaultPath: "vault/Productivity", durations: { focus: 25, break: 5, quick: 2 } },
   };
 }

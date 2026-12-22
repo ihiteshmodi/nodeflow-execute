@@ -20,14 +20,16 @@ npm run import -- "<folder of Markdown notes>"
 # Added 3 tasks to the backlog.
 ```
 
-The notes are only read. Each file becomes a category (`04_Home_Maintenance.md` → "Home Maintenance"), each open `- [ ]` item a task, and its indented items steps with no order yet. Ticked items and files starting with `_` are skipped. Running it again adds only new items. A folder that does not exist prints `Folder not found: …` and changes nothing.
+The notes are only read. Each file becomes a category (`04_Home_Maintenance.md` → "Home Maintenance"). An open `- [ ]` item with indented items becomes a task with those steps in no order yet; one without becomes a loose step. Ticked items and files starting with `_` are skipped. Running it again adds only new items. A folder that does not exist prints `Folder not found: …` and changes nothing.
 
 ## Pages
 
-- **Dashboard**: one box per picked-up task with its step map (the last finished step, the current one and two ahead), today's routines, due tasks and what you finished today.
-- **Backlog**: every task not picked up, by category; add tasks (with dates and repeats), or combine several into one.
-- **Analytics**: untouched work, focus time, waiting time and routine consistency.
+- **Dashboard**: one box per picked-up task with four fixed places for its step map (the last finished step, the current one and two ahead), today's routines, due tasks and what you finished today. "+ step" adds a new step or one from the backlog; a step taken from another task is moved after a confirm. Picking up a loose step makes a one-step task.
+- **Backlog**: two sections. **Steps** lists every action (add them here with dates and repeats, or tick loose ones to make a task); **Tasks** lists the named results built from them.
+- **Analytics**: steps and tasks finished, untouched work, focus time, waiting time and routine consistency.
 - **Settings**: timer lengths, vault folder and the hour a new routine day starts.
+
+After you tick, park, move or delete something, an **Undo** bar takes back that last change.
 
 ## Scripts
 

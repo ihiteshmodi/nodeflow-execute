@@ -51,13 +51,3 @@ Feature: Task map
     Given only "Install" is open
     When "Install" is finished
     Then "Fix the gate" is finished
-
-  Scenario: Combine separate tasks into one
-    Given the backlog has "Get quotes" and "Check society rules"
-    When both are combined into "Install a door camera"
-    Then "Install a door camera" has those two steps
-    And they are no longer separate tasks
-
-  Scenario: Combining needs at least two tasks
-    When one task is combined
-    Then it is refused

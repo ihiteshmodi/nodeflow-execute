@@ -1,5 +1,20 @@
 # Task board: states
 
+## Loose step
+
+```mermaid
+stateDiagram-v2
+  [*] --> Loose: added, imported or removed from a task
+  Loose --> InTask: make a task, move into a task, or pick up
+  InTask --> Loose: remove from its task, or put back an untouched one-step task
+  Loose --> Done: finish
+  Done --> Loose: reopen
+```
+
+- A step belongs to one task at most.
+- A task has at least one step; when its last one leaves, the task disappears.
+- A picked-up entry always has a step.
+
 ## Task
 
 ```mermaid
@@ -17,8 +32,8 @@ stateDiagram-v2
 ```
 
 - A task with open steps cannot be finished by hand.
-- A task with steps becomes Done when its last step is done.
-- A task with steps shows Waiting when no step can be worked on and at least one is waiting.
+- A task becomes Done when its last step is done.
+- A task shows Waiting when no step can be worked on and at least one is waiting.
 - Doing and Waiting are both shown on the dashboard.
 - At most 3 tasks are starred, and only picked-up tasks.
 - Not allowed: Backlog → Waiting, Done → Waiting, Done → Backlog.

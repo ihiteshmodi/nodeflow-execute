@@ -32,7 +32,7 @@ describe("backlog page", () => {
 
     const view = presentBacklog(app.state, "2026-12-22", { category: "Home" });
 
-    expect(view.groups.flatMap((g) => g.tasks.map((t) => t.title))).toEqual(["Fix the gate"]);
+    expect(view.groups.flatMap((g) => g.rows.map((r) => r.title))).toEqual(["Fix the gate"]);
     expect(view.categories).toEqual([
       { name: "Home", count: 1 },
       { name: "Job Hunt", count: 1 },
@@ -67,7 +67,7 @@ describe("dashboard", () => {
   it("moves a finished task to finished today", () => {
     const app = world();
     app.given("Call the bank", { picked: true });
-    app.act({ type: "task.finish", taskId: app.task("Call the bank").id });
+    app.finishStep("Call the bank", "Call the bank");
 
     expect(titles(app)).toEqual([]);
     expect(dashboard(app).finished.map((t) => t.title)).toEqual(["Call the bank"]);

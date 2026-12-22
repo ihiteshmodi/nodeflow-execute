@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { upgradeTasks } from "@/modules/tasks/domain/loose-step";
 import { emptyState, type AppState } from "./app-state";
 
 export interface StateRepository {
@@ -23,6 +24,7 @@ export function createFsStateRepository(file: string): StateRepository {
       return {
         ...empty,
         ...saved,
+        tasks: upgradeTasks(saved.tasks ?? []),
         settings: {
           ...empty.settings,
           ...saved.settings,

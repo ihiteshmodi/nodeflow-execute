@@ -13,7 +13,7 @@ describe("status pills", () => {
         add("Gym bag"),
         (s) => ({ type: "task.pickUp", taskId: s.tasks[0].id }),
         (s) => ({ type: "task.pickUp", taskId: s.tasks[1].id }),
-        (s) => ({ type: "task.wait", taskId: s.tasks[0].id, note: "courier" }),
+        (s) => ({ type: "step.wait", taskId: s.tasks[0].id, stepId: s.tasks[0].steps[0].id, note: "courier" }),
       ],
       "2026-12-19",
     );
