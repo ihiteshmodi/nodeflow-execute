@@ -20,7 +20,7 @@ export function useApp(): BrowserApp {
 }
 
 export function useStore<T>(observable: Observable<T>): T {
-  return useSyncExternalStore(observable.subscribe, observable.get, observable.get);
+  return useSyncExternalStore(observable.subscribe, observable.get, observable.getInitial);
 }
 
 // What screens render from: the loaded state plus the current time and calendar day.
