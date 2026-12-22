@@ -1,0 +1,115 @@
+import { looseStatus, projectStatus, stepStatus } from "@/modules/tasks/backlog/backlog-presenter";
+import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
+import { groupOf } from "@/modules/tasks/domain/groups";
+import { isLoose } from "@/modules/tasks/domain/loose-step";
+import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
+import { placesOf } from "@/modules/tasks/domain/places";
+import { lastSteps } from "@/modules/tasks/domain/step-graph";
+import type { Step, StepState, Task } from "@/modules/tasks/domain/task";
+import type { Action } from "@/modules/state/actions";
+import type { AppState } from "@/modules/state/app-state";
+
+const PILLS: Record<StepState, "Ready" | "Locked" | "Waiting" | "Blocked" | "Done"> = {
+  ready: "Ready",
+  locked: "Locked",
+  waiting: "Waiting",
+  blocked: "Blocked",
+  done: "Done",
+};
+
+// The steps in the order the dashboard shows them. Finished ones are folded away, all but the last.
+function stepList(task: Task) {
+  const ordered = placesOf(task.steps).flat();
+  const last = ordered.reduce<Step | null>(
+    (latest, s) => (s.state === "done" && (!latest || (s.doneAt ?? "") >= (latest.doneAt ?? "")) ? s : latest),
+    null,
+  );
+  const followers = (id: string) => task.steps.filter((s) => s.dependsOn.includes(id)).map((s) => s.id);
+  return ordered.map((step, i) => ({
+    id: step.id,
+    number: i + 1,
+    title: step.title,
+    pill: PILLS[step.state],
+    done: step.state === "done",
+    folded: step.state === "done" && step !== last,
+    cardTaskId: step.subtaskId ?? null,
+    followers: followers(step.id), // what a step added after this one goes in front of
+  }));
+}
+
+export type StepLine = ReturnType<typeof stepList>[number];
+
+// Everything the window shows for a task, one of its steps, or a single step.
+export function presentWindow(state: AppState, today: string, panel: { taskId: string; stepId: string | null }) {
+  const task = state.tasks.find((t) => t.id === panel.taskId);
+  if (!task) return null;
+  // A one-step task named after its step is one thing, whichever of the two was opened.
+  const single = !isProject(task);
+  const step = single ? task.steps[0] : task.steps.find((s) => s.id === panel.stepId);
+  const mode: "task" | "step" | "single" = single ? "single" : step ? "step" : "task";
+  const parent = parentOf(state.tasks, task.id);
+  const item = step ?? task;
+  const repeat = repeatChoiceOf(task.repeat);
+  const minutes = task.steps.filter((s) => !isCard(s) && s.state !== "done").reduce((sum, s) => sum + (s.minutes ?? 0), 0);
+  const looseReason = task.blocked?.note ?? task.waiting?.note ?? "";
+  const stepReason = step?.state === "waiting" || step?.state === "blocked" ? (step.note ?? "") : "";
+
+  return {
+    mode,
+    taskId: task.id,
+    stepId: step?.id ?? null,
+    title: item.title,
+    details: item.details,
+    links: item.links,
+    taskTitle: task.title,
+    category: task.category,
+    categories: [...new Set(state.tasks.map((t) => t.category))].sort(),
+    group: groupOf(task, state.extraCategories),
+    status: step ? stepStatus(step) : isLoose(task) ? looseStatus(task) : projectStatus(task, state.tasks),
+    reason: step ? stepReason : looseReason,
+    minutes: (step ? step.minutes : task.minutes) ?? null,
+    totalMinutes: minutes,
+    schedule: { scheduledFor: task.scheduledFor, repeat: repeat.option, days: repeat.days, monthDay: repeat.monthDay },
+    picked: task.pickedOn !== null && !task.doneOn,
+    done: task.doneOn !== null,
+    section: task.section ?? null,
+    parent: parent ? { id: parent.id, title: parent.title, cardId: parent.steps.find((s) => s.subtaskId === task.id)!.id } : null,
+    steps: mode === "task" ? stepList(task) : [],
+    lastSteps: lastSteps(task.steps),
+    strict: step?.strict ?? false,
+    comesAfter: step ? task.steps.filter((s) => s.id !== step.id).map((s) => ({ id: s.id, title: s.title, checked: step.dependsOn.includes(s.id) })) : [],
+    dependsOn: step?.dependsOn ?? [],
+    followers: step ? task.steps.filter((s) => s.dependsOn.includes(step.id)).map((s) => s.id) : [],
+    today,
+  };
+}
+
+export type WindowView = NonNullable<ReturnType<typeof presentWindow>>;
+
+export interface ItemFields {
+  title: string;
+  details: string;
+  links: string[];
+  category: string;
+}
+
+// The name, notes and links are saved on the step for a step, and on the task otherwise.
+// They are saved together with the category, so one save can never put back what another changed.
+export function itemActions(state: AppState, taskId: string, stepId: string | null, fields: ItemFields, saved: ItemFields): Action[] {
+  const task = state.tasks.find((t) => t.id === taskId)!;
+  if (!stepId) return [{ type: "task.update", taskId, ...fields }];
+  const { title, details, links, category } = fields;
+  const own = task.steps.length === 1 && task.steps[0].title === task.title;
+  const actions: Action[] = [];
+  if (pendingSave(saved, { title, details, links })) actions.push({ type: "step.update", taskId, stepId, title, details, links });
+  if (category !== saved.category) {
+    actions.push({ type: "task.update", taskId, title: own ? title : task.title, category, details: task.details, links: task.links });
+  }
+  return actions;
+}
+
+// What typed changes would save over the saved values; null when nothing differs.
+export function pendingSave<T extends object>(saved: T, edits: Partial<T>): T | null {
+  const changed = (Object.keys(edits) as (keyof T)[]).some((key) => JSON.stringify(edits[key]) !== JSON.stringify(saved[key]));
+  return changed ? { ...saved, ...edits } : null;
+}

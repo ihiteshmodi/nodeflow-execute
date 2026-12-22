@@ -13,7 +13,8 @@ import { other, Row } from "./backlog-row";
 import { NewItemForm } from "./new-item-form";
 
 const SORT_LABELS: Record<Sort, string> = { recent: "Recent", name: "Name", time: "Time" };
-const select = "field w-auto max-w-48 py-1.5 text-xs";
+const compact = "rounded-lg border border-line bg-bg py-1.5 text-xs text-ink outline-none focus:border-ready";
+const select = `${compact} max-w-28 min-w-0 px-1.5`;
 
 export function BacklogView() {
   const { app, ui } = useApp();
@@ -67,10 +68,10 @@ export function BacklogView() {
         </button>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Filters">
-        <label className="relative min-w-48 flex-1">
+      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Filters">
+        <label className="relative min-w-32 flex-1">
           <Search size={14} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-muted" />
-          <input className="field py-1.5 pl-8 text-xs" placeholder="Search backlog, tasks, or steps..." aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className={`${compact} w-full pr-2 pl-8 placeholder:text-muted`} placeholder="Search backlog, tasks, or steps..." aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <GroupSwitch />
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="View">

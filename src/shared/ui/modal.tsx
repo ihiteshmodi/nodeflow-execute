@@ -4,12 +4,14 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 export function Modal({
   label,
-  side = false,
+  wide = false,
+  expanded = false,
   onClose,
   children,
 }: {
   label: string;
-  side?: boolean; // slide-out drawer on the right
+  wide?: boolean; // room for two columns
+  expanded?: boolean; // fills the screen
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -33,7 +35,7 @@ export function Modal({
 
   return (
     <div
-      className={`fixed inset-0 z-40 flex bg-black/60 ${side ? "justify-end" : "items-center justify-center p-4"}`}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
       onPointerDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
@@ -42,8 +44,8 @@ export function Modal({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className={`overflow-y-auto border-line bg-surface p-5 outline-none ${
-          side ? "h-full w-full max-w-md border-l" : "max-h-full w-full max-w-lg rounded-xl border"
+        className={`w-full overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-surface p-5 outline-none ${
+          expanded ? "h-full max-w-none" : wide ? "max-h-[88vh] max-w-[960px]" : "max-h-full max-w-lg"
         }`}
       >
         {children}

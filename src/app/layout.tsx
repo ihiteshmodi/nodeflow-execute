@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { TopBar } from "@/modules/dashboard/top-bar/top-bar";
 import { Builders } from "@/modules/execution/routine-builder/builders";
-import { DetailsPanel } from "@/modules/tasks/task-map/details-panel";
+import { DetailWindow } from "@/modules/tasks/detail-window/detail-window";
 import { AppProvider } from "@/shared/composition/app-provider";
 import "./globals.css";
 
@@ -17,7 +17,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AppProvider>
           <TopBar />
           <main className="pt-16 pb-20">{children}</main>
-          <DetailsPanel />
+          <DetailWindow />
           <Builders />
         </AppProvider>
       </body>

@@ -14,6 +14,19 @@ export const REPEAT_OPTIONS = [
 
 export type RepeatOption = (typeof REPEAT_OPTIONS)[number][0];
 
+// The choice, and its days, that a saved rule was made from.
+export function repeatChoiceOf(rule: Recurrence | null): { option: RepeatOption; days: number[]; monthDay: number } {
+  const none = { days: [] as number[], monthDay: 1 };
+  if (!rule) return { ...none, option: "none" };
+  if (rule.kind === "every_day" || rule.kind === "every_other_day") return { ...none, option: rule.kind };
+  if (rule.kind === "monthly") return { ...none, option: "monthly", monthDay: rule.dayOfMonth };
+  if (rule.kind !== "weekdays") return { ...none, option: "none" };
+  const days = [...rule.days].sort();
+  const key = days.join();
+  const option = key === "1,2,3,4,5" ? "weekdays" : key === "0,6" ? "weekends" : days.length === 1 ? "weekly" : "days";
+  return { ...none, option, days };
+}
+
 export function repeatRule(
   option: RepeatOption,
   choice: { days: number[]; monthDay: number },
