@@ -42,6 +42,17 @@ describe("pipeline actions", () => {
     expect(state.pipelines[0]).toMatchObject({ delayCount: 1, lastDeferredDate: TODAY });
   });
 
+  it("counts only one delay per day, and another the next day", () => {
+    let state = withPipeline(emptyState());
+    const defer = { type: "pipeline.defer", pipelineId: state.pipelines[0].id } as const;
+    state = applyAction(state, defer, ctx());
+    state = applyAction(state, defer, ctx());
+    expect(state.pipelines[0].delayCount).toBe(1);
+
+    state = applyAction(state, defer, ctx("2026-12-23"));
+    expect(state.pipelines[0]).toMatchObject({ delayCount: 2, lastDeferredDate: "2026-12-23" });
+  });
+
   it("keeps an initiated step in its frog slot until it is verified", () => {
     let state = withPipeline(emptyState());
     const pipeline = state.pipelines[0];

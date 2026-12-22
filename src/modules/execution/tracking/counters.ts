@@ -6,7 +6,9 @@ export interface TrackedTask {
   lastDeferredDate: string | null;
 }
 
+// At most one delay per day, so pressing it twice never reads as two days.
 export function deferToTomorrow<T extends TrackedTask>(task: T, today: string): T {
+  if (task.lastDeferredDate === today) return task;
   return { ...task, delayCount: task.delayCount + 1, lastDeferredDate: today };
 }
 
