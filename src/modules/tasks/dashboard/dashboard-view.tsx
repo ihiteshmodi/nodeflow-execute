@@ -49,7 +49,7 @@ export function DashboardView() {
             />
           ) : (
             <>
-              {view.boxes.length === 0 && (
+              {view.boxes.length === 0 && view.quickWins.picked.length === 0 && (
                 <p className="text-sm text-muted">
                   {filter === "all" ? "Nothing picked up yet. Pick a task from the backlog." : `Nothing is ${filter}.`}
                 </p>
@@ -63,9 +63,9 @@ export function DashboardView() {
               <div {...others}>
                 <PickUp />
               </div>
-              {filter === "all" && (
+              {(filter === "all" || view.quickWins.picked.length > 0) && (
                 <div {...others}>
-                  <QuickWins steps={view.quickWins} />
+                  <QuickWins wins={view.quickWins} filtered={filter !== "all"} />
                 </div>
               )}
             </>

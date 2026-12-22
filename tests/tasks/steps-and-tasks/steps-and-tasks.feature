@@ -67,7 +67,8 @@ Feature: Steps and tasks
 
   Scenario: Pick up a loose step
     When "Buy latch" is picked up
-    Then the dashboard shows a task "Buy latch" with 1 step
+    Then Quick wins lists "Buy latch"
+    And it has no task box on the dashboard
 
   Scenario: Finish a loose step from the backlog
     When "Buy latch" is marked done in the Steps section

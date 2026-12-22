@@ -1,4 +1,5 @@
 import { daysUntouched, finishedToday, isDue, STALE_AFTER_DAYS } from "@/modules/tasks/domain/schedule";
+import { looseStatus, stepStatus } from "@/modules/tasks/backlog/backlog-presenter";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
 import { boardOrder } from "@/modules/tasks/domain/board";
@@ -137,27 +138,50 @@ export type TaskBoxView = TaskBox;
 
 const brief = ({ id, title, category }: Task) => ({ id, title, category });
 
-// Focus steps that belong to no task and can be done now, quickest first; untimed ones follow.
-function quickWins(state: AppState, today: string) {
-  return state.tasks
-    .filter((t) => isLoose(t) && !t.doneOn && !t.pickedOn && !t.waiting && !t.blocked && (!t.scheduledFor || t.scheduledFor <= today))
-    .filter((t) => groupOf(t, state.extraCategories) === "focus")
-    .sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity))
-    .map((t) => ({ ...brief(t), minutes: t.minutes ?? null }));
+// A line of Quick wins: a loose step, or one picked up on its own (which has a step of its own name).
+function quickWin(task: Task, today: string) {
+  const step = task.steps[0];
+  const days = daysUntouched(task, today);
+  return {
+    taskId: task.id,
+    title: task.title,
+    stepId: step?.id ?? null,
+    minutes: (step ? step.minutes : task.minutes) ?? null,
+    picked: task.pickedOn !== null,
+    status: step ? stepStatus(step) : looseStatus(task),
+    untouched: days >= STALE_AFTER_DAYS ? days : null,
+  };
 }
 
+export type QuickWin = ReturnType<typeof quickWin>;
+
+const quickest = (tasks: Task[], today: string) =>
+  tasks.map((t) => quickWin(t, today)).sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity));
+
 export function presentDashboard(state: AppState, today: string, now: number, filter: DashboardFilter = "all") {
-  const picked = boardOrder(state.tasks);
-  const all = picked.map((t) => box(t, state, today, now));
+  const onBoard = boardOrder(state.tasks);
+  const all = onBoard.map((t) => box(t, state, today, now));
   const waiting = all.filter((b) => b.waiting);
   const blocked = all.filter((b) => b.blocked);
   const untouched = all.filter((b) => b.untouched !== null);
-  const filtered = { all, waiting, blocked, untouched };
+  const filtered = { all, waiting, blocked, untouched }[filter];
+  // An item with no task of its own is a step, never a task: it shows in Quick wins, not in a box.
+  const alone = new Set(state.tasks.filter((t) => !isProject(t) && !parentOf(state.tasks, t.id)).map((t) => t.id));
+  const matching = new Set(filtered.map((b) => b.id));
+  const notPicked = state.tasks.filter(
+    (t) => alone.has(t.id) && !t.pickedOn && !t.doneOn && !t.waiting && !t.blocked && (!t.scheduledFor || t.scheduledFor <= today),
+  );
+  const inFocus = [...onBoard.filter((t) => alone.has(t.id)), ...notPicked].filter((t) => groupOf(t, state.extraCategories) === "focus");
 
   return {
-    order: picked.map(({ id, title, starred }) => ({ id, title, section: starred ? "starred" : "other", ...(starred && { note: "★ starred" }) })),
-    quickWins: quickWins(state, today),
-    boxes: filtered[filter],
+    order: onBoard
+      .filter((t) => !alone.has(t.id))
+      .map(({ id, title, starred }) => ({ id, title, section: starred ? "starred" : "other", ...(starred && { note: "★ starred" }) })),
+    quickWins: {
+      picked: quickest(onBoard.filter((t) => alone.has(t.id) && matching.has(t.id)), today),
+      all: quickest(inFocus, today),
+    },
+    boxes: filtered.filter((b) => !alone.has(b.id)),
     counts: { waiting: waiting.length, blocked: blocked.length, untouched: untouched.length },
     finished: state.tasks.filter((t) => finishedToday(t, today)).map((t) => ({ ...brief(t), repeats: t.repeat !== null })),
     due: state.tasks.filter((t) => isDue(t, today)).map(brief),

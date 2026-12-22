@@ -142,7 +142,7 @@ describe("a loose step in the backlog", () => {
   });
 
   it("is not a quick win while blocked", () => {
-    expect(dashboard(passport()).quickWins).toEqual([]);
+    expect(dashboard(passport()).quickWins.all).toEqual([]);
   });
 
   it("can join a task after unfinished steps while waiting", () => {

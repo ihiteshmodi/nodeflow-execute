@@ -90,6 +90,18 @@ describe("backlog page", () => {
     expect(titles(app, { sort })).toEqual(expected);
   });
 
+  it("keeps single steps out of the Tasks view and its count", () => {
+    const app = world();
+    app.given("Trip", { steps: ["A", "B"] });
+    app.given("Update CV", { picked: true });
+    app.given("Call bank", { picked: true });
+    app.act({ type: "tasks.setStatus", taskId: app.task("Call bank").id, stepId: app.task("Call bank").steps[0].id, status: "done" });
+
+    expect(titles(app, { section: "tasks", statuses: [] })).toEqual(["Trip"]);
+    expect(view(app).totals.tasks).toBe(1);
+    expect(titles(app)).toContain("Update CV");
+  });
+
   it("works out a task's status from its steps", () => {
     const app = world();
     app.given("Trip", { steps: ["A", "B"] });

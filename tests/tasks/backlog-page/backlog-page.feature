@@ -47,6 +47,12 @@ Feature: A calm backlog page
     Then the search, category, "Show" and status filters are empty
     And Focus or Extra Time and the sort order stay as they were
 
+  Scenario: A single step is not a task
+    Given "Update CV" is on the dashboard and "Trip" has 2 steps
+    Then the Tasks view lists only "Trip"
+    And the header counts 1 task
+    And the Steps view lists "Update CV"
+
   Scenario: Sort by time
     Given steps taking 30 min, 5 min and no time
     When Sort is "Time"

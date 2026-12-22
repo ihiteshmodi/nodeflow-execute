@@ -24,12 +24,25 @@ Feature: Time estimates
 
   Scenario: Quick wins lists steps with no task, quickest first
     Given "Tidy desk" takes 30 minutes and "Buy latch" takes 2
-    Then Quick wins shows "Buy latch", "Tidy desk" and then "Call bank"
+    Then under "All", Quick wins shows "Buy latch", "Tidy desk" and then "Call bank"
     And it does not show "Measure"
 
-  Scenario: Quick wins keeps to what can be done now
+  Scenario: Quick wins starts with what is on the dashboard
+    Given "Tidy desk" and "Call bank" are on the dashboard
+    And "Tidy desk" takes 30 minutes and "Call bank" takes 5
+    Then Quick wins shows "Call bank" and then "Tidy desk"
+    And neither has a box of its own on the dashboard
+
+  Scenario: All adds what is not on the dashboard, in Focus only
     Given "Call bank" is picked up, "Buy latch" is in Extra Time and "Renew pass" is due next week
-    Then Quick wins shows only "Tidy desk"
+    Then "On dashboard" shows only "Call bank"
+    And "All" shows "Call bank" and "Tidy desk"
+
+  Scenario: A waiting step stays in view
+    Given "Call bank" is on the dashboard and waiting
+    Then Quick wins shows it as waiting
+    And the top bar counts 1 waiting
+    And pressing "Waiting" still lists it
 
   Scenario: Done from Quick wins
     When "Tidy desk" is marked done

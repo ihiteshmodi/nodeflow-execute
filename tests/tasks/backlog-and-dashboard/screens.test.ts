@@ -9,6 +9,8 @@ const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 const dashboard = (app: ReturnType<typeof world>, today = "2026-12-22") => presentDashboard(app.state, today, NOW);
 const titles = (app: ReturnType<typeof world>) => dashboard(app).boxes.map((b) => b.title);
+// A real task: only those get a box of their own.
+const pickedTask = (app: ReturnType<typeof world>, title: string) => app.given(title, { steps: [`Start ${title}`], picked: true });
 
 // The titles on screen for the first box; `start` is where the arrows left the window.
 function onScreen(app: ReturnType<typeof world>, start: number | null = null) {
@@ -50,15 +52,15 @@ describe("dashboard", () => {
 
   it("shows every picked-up task, however many", () => {
     const app = world();
-    for (const title of LETTERS.slice(0, 7)) app.given(title, { picked: true });
+    for (const title of LETTERS.slice(0, 7)) pickedTask(app, title);
 
     expect(titles(app)).toHaveLength(7);
   });
 
   it("shows starred boxes first", () => {
     const app = world();
-    app.given("Gym bag", { picked: true });
-    app.given("Update CV", { picked: true });
+    pickedTask(app, "Gym bag");
+    pickedTask(app, "Update CV");
     app.act({ type: "task.star", taskId: app.task("Update CV").id, starred: true });
 
     expect(titles(app)).toEqual(["Update CV", "Gym bag"]);
@@ -66,7 +68,7 @@ describe("dashboard", () => {
 
   const board = () => {
     const app = world();
-    for (const title of ["Gym bag", "Call the bank", "Update CV"]) app.given(title, { picked: true });
+    for (const title of ["Gym bag", "Call the bank", "Update CV"]) pickedTask(app, title);
     const swap = (title: string, other: string) => app.act({ type: "task.swap", taskId: app.task(title).id, withId: app.task(other).id });
     return { app, swap };
   };
@@ -85,7 +87,7 @@ describe("dashboard", () => {
     const { app, swap } = board();
     swap("Update CV", "Gym bag");
 
-    app.given("Water flosser", { picked: true });
+    pickedTask(app, "Water flosser");
 
     expect(titles(app).at(-1)).toBe("Water flosser");
   });
@@ -142,7 +144,7 @@ describe("dashboard", () => {
 
   it("marks a picked-up task untouched for three days", () => {
     const app = world();
-    app.given("Gym bag", { picked: true });
+    pickedTask(app, "Gym bag");
 
     expect(dashboard(app, "2026-12-24").boxes[0].untouched).toBeNull();
     expect(dashboard(app, "2026-12-25").boxes[0].untouched).toBe(3);

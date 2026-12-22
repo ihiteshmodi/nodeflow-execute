@@ -24,8 +24,9 @@ function app() {
         .groups.flatMap((g) => g.rows)
         .map((r) => [r.title, r.minutes]),
     );
-  const quick = () => presentDashboard(w.state, TODAY, 0).quickWins.map((c) => c.title);
-  return { world: w, time, times, quick };
+  const quick = (show: "picked" | "all" = "all") => presentDashboard(w.state, TODAY, 0).quickWins[show].map((c) => c.title);
+  const pickUp = (title: string) => w.act({ type: "task.pickUp", taskId: w.task(title).id });
+  return { world: w, time, times, quick, pickUp };
 }
 
 describe("time estimates", () => {
@@ -54,21 +55,55 @@ describe("time estimates", () => {
     expect(quick()).toEqual(["Buy latch", "Tidy desk", "Call bank"]);
   });
 
-  it("leaves out of Quick wins what is in progress, in Extra Time or not due yet", () => {
-    const { quick, world: w } = app();
-    w.act({ type: "task.pickUp", taskId: w.task("Call bank").id });
+  it("shows what is on the dashboard with no task in Quick wins, quickest first, with no box of its own", () => {
+    const { time, quick, pickUp, world: w } = app();
+    pickUp("Tidy desk");
+    pickUp("Call bank");
+    pickUp("Fix the gate");
+    time(30, "Tidy desk");
+    time(5, "Call bank");
+
+    const view = presentDashboard(w.state, TODAY, 0);
+
+    expect(quick("picked")).toEqual(["Call bank", "Tidy desk"]);
+    expect(view.boxes.map((b) => b.title)).toEqual(["Fix the gate"]);
+    expect(view.order.map((b) => b.title)).toEqual(["Fix the gate"]);
+  });
+
+  it("adds what is not on the dashboard under All, in Focus and due only", () => {
+    const { quick, pickUp, world: w } = app();
+    pickUp("Call bank");
     w.act({ type: "tasks.setGroup", taskIds: [w.task("Buy latch").id], group: "extra" });
     w.act({ type: "task.add", title: "Renew pass", category: "Home", scheduledFor: "2026-12-29" });
 
-    expect(quick()).toEqual(["Tidy desk"]);
+    expect(quick("picked")).toEqual(["Call bank"]);
+    expect(quick("all")).toEqual(["Call bank", "Tidy desk"]);
   });
 
-  it("drops a step from Quick wins once it is done", () => {
-    const { quick, world: w } = app();
+  it("keeps a waiting step in view, counted and listed under Waiting", () => {
+    const { pickUp, world: w } = app();
+    pickUp("Call bank");
+    const taskId = w.task("Call bank").id;
+    w.act({ type: "tasks.setStatus", taskId, stepId: w.task("Call bank").steps[0].id, status: "waiting" });
 
-    w.act({ type: "task.finish", taskId: w.task("Tidy desk").id });
+    const view = presentDashboard(w.state, TODAY, 0, "waiting");
 
-    expect(quick()).not.toContain("Tidy desk");
+    expect(view.quickWins.picked).toMatchObject([{ title: "Call bank", status: "waiting" }]);
+    expect(view.counts.waiting).toBe(1);
+    expect(presentDashboard(w.state, TODAY, 0, "blocked").quickWins.picked).toEqual([]);
+  });
+
+  it("drops a step from Quick wins once it is done, on the dashboard or not", () => {
+    const { quick, pickUp, world: w } = app();
+    pickUp("Call bank");
+    const view = () => presentDashboard(w.state, TODAY, 0);
+
+    for (const { taskId, stepId } of view().quickWins.all.filter((c) => c.title !== "Buy latch")) {
+      w.act({ type: "tasks.setStatus", taskId, stepId, status: "done" });
+    }
+
+    expect(quick()).toEqual(["Buy latch"]);
+    expect(view().finished.map((t) => t.title).sort()).toEqual(["Call bank", "Tidy desk"]);
   });
 
   it("keeps the time with the step when it joins a task and leaves again, or is picked up and put back", () => {

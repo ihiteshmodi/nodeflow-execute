@@ -123,7 +123,8 @@ function rows(state: AppState, section: BacklogSection, today: string): BacklogR
     const group = groupOf(task, state.extraCategories);
     const parent = parentOf(state.tasks, task.id);
     if (section === "tasks") {
-      if (isLoose(task)) return [];
+      // A step picked up on its own is stored as a one-step task, but it is not a task to the user.
+      if (!isProject(task)) return [];
       const inside = insideOf(task, state.tasks);
       const names = inside.flatMap((i) => [i.title, ...(i.task?.inside.map((s) => s.title) ?? [])]);
       const row = entryRow(task, group, today);

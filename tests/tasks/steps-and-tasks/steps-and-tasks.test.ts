@@ -101,15 +101,15 @@ describe("steps and tasks", () => {
   });
 
   it("moves a step over from another task and drops the emptied one", () => {
-    const app = loose("Winter outfits", "Photo spots");
-    pickUp(app, "Winter outfits");
-    pickUp(app, "Photo spots");
+    const app = world();
+    app.given("Winter outfits", { steps: ["Sort jackets"], picked: true });
+    app.given("Photo spots", { steps: ["Ask about poses"], picked: true });
 
-    const found = addFromBacklog(app, "Winter outfits", "Photo spots");
+    const found = addFromBacklog(app, "Winter outfits", "Ask about poses");
 
     expect(found.from).toBe("Photo spots");
     expect(boxes(app).map((b) => b.title)).toEqual(["Winter outfits"]);
-    expect(inOrder(app, "Winter outfits")).toEqual([["Winter outfits"], ["Photo spots"]]);
+    expect(inOrder(app, "Winter outfits")).toEqual([["Sort jackets"], ["Ask about poses"]]);
   });
 
   const offered = (app: World, search: string) => addable(app.state, app.task("Fix the gate").id, search).map((c) => c.title);
@@ -188,11 +188,12 @@ describe("steps and tasks", () => {
     expect(filtered(app, "all")).toHaveLength(3);
   });
 
-  it("shows a picked-up loose step as a one-step task", () => {
+  it("shows a picked-up loose step in Quick wins, not as a task box", () => {
     const app = backlogSteps();
     pickUp(app, "Buy latch");
 
-    expect(boxes(app)).toEqual([expect.objectContaining({ title: "Buy latch", total: 1 })]);
+    expect(boxes(app)).toEqual([]);
+    expect(presentDashboard(app.state, TODAY, 0).quickWins.picked.map((c) => c.title)).toEqual(["Buy latch"]);
   });
 
   it("returns a one-step task to a loose step when it is put back", () => {
