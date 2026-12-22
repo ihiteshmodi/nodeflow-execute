@@ -36,6 +36,12 @@ describe("logPomodoroSession", () => {
     expect(lines[3]).toMatch(/ — "Frontend UI" — Pipeline — aborted$/);
   });
 
+  it("logs a quick timer under the Quick Task category", async () => {
+    const { line } = await logPomodoroSession({ ...validBody, itemType: "quick_task", label: "Reply to bank" }, dir);
+
+    expect(line).toMatch(/ — "Reply to bank" — Quick Task — completed — done$/);
+  });
+
   it("rejects invalid session bodies without writing to the vault", async () => {
     await expect(logPomodoroSession({ ...validBody, label: "   " }, dir)).rejects.toThrow(InvalidSessionError);
     await expect(logPomodoroSession({ ...validBody, plannedMinutes: 0 }, dir)).rejects.toThrow(InvalidSessionError);

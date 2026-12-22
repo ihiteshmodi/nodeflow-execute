@@ -1,6 +1,6 @@
 import { appendPomodoroEntry } from "./obsidian-pomodoro-log";
 
-export const ITEM_TYPES = ["pipeline", "routine_chain", "routine_stages"] as const;
+export const ITEM_TYPES = ["pipeline", "routine_chain", "routine_stages", "quick_task"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 // Node-and-routine labelling: the category is the archetype, the label is the node title.
@@ -8,6 +8,7 @@ const CATEGORY_BY_ITEM_TYPE: Record<ItemType, string> = {
   pipeline: "Pipeline",
   routine_chain: "Routine",
   routine_stages: "Routine",
+  quick_task: "Quick Task",
 };
 
 const MAX_PLANNED_MINUTES = 90;
