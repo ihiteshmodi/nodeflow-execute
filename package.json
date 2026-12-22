@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "import": "vite-node -c vitest.config.mts scripts/import-notes.ts"
   },
   "dependencies": {
     "lucide-react": "^1.94.0",
@@ -24,6 +25,7 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
+    "vite-node": "^3.2.4",
     "vitest": "^3.2.7"
   }
 }
