@@ -87,6 +87,13 @@ describe("import from notes", () => {
     expect(await readFile(path.join(dir, FILE), "utf-8")).toBe(NOTES);
   });
 
+  it("shortens the name of an item that is only a web address, keeping the full link", async () => {
+    await writeFile(path.join(dir, "06_Links.md"), "- [ ] https://www.example.com/reel/abc/?share=xyz\n");
+    await importNotes(service, dir);
+
+    expect(await named("example.com/reel/abc")).toMatchObject({ links: ["https://www.example.com/reel/abc/?share=xyz"] });
+  });
+
   it("calls the today file's category Immediate", async () => {
     await writeFile(path.join(dir, "01_Today_Immediate.md"), "- [ ] Pay the mechanic\n");
     await importNotes(service, dir);

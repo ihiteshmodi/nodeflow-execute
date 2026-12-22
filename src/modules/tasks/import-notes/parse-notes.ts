@@ -21,11 +21,15 @@ const linksIn = (text: string) => [
   ...new Set((text.match(/https?:\/\/[^\s)`*<>"]+/g) ?? []).map((url) => url.replace(/[.,;:!]+$/, ""))),
 ];
 
+// A bare web address makes a poor name; the full link is kept alongside.
+const shortAddress = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/?([?#].*)?$/, "");
+
 // "**Topic:** what to do" gives the title and the details; a line without bold text is all title.
 function item(text: string) {
   const bold = text.match(/^\*\*(.+?)\*\*(.*)$/);
-  const title = plain(bold ? bold[1] : text).replace(/:$/, "");
+  const name = plain(bold ? bold[1] : text).replace(/:$/, "");
   const links = linksIn(text);
+  const title = name === links[0] ? shortAddress(name) : name;
   const rest = plain(bold ? bold[2] : "").replace(/^[:—-]\s*/, "");
   return { title, links, details: links.includes(rest) ? "" : rest };
 }
