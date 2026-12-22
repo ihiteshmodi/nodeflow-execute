@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { completeStep, initiateStep, startGraph, type Step } from "./step-graph";
 
-const NOW = new Date("2026-12-22T09:00:00");
+const NOW = "2026-12-22T09:00:00.000Z";
 
 // Kojic routine: two parallel starters, each followed by its own moisturizer.
 const kojicSteps: Step[] = [
