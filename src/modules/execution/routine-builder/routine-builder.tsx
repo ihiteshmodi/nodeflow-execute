@@ -1,7 +1,8 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import { cadenceFor, cadenceKey, type CadenceKey } from "@/modules/execution/routines-today/routines-presenter";
 import { draftFrom, newDraft, toStepInputs } from "@/modules/execution/step-editor/step-draft";
 import { StepsEditor } from "@/modules/execution/step-editor/steps-editor";
@@ -14,19 +15,23 @@ const CADENCES: [CadenceKey, string][] = [
   ["daily", "Daily"],
   ["alternate", "Alternate Days"],
   ["mwf", "M/W/F"],
-  ["custom", "Custom days"],
+  ["custom", "Pick days"],
+  ["interval", "Every N days"],
 ];
 
 export function RoutineBuilder({ routineId, onClose }: { routineId: string | null; onClose: () => void }) {
-  const { app } = useApp();
+  const { app, ui } = useApp();
   const { state, routineDay, error } = useAppView();
   const existing = state.routines.find((r) => r.id === routineId);
   const stagesOf = existing?.kind === "stages" ? existing : null;
+  const opened = ui.store.get().routineEditor?.cadence;
 
   const [title, setTitle] = useState(existing?.title ?? "");
   const [kind, setKind] = useState(existing?.kind ?? "chain");
-  const [cadence, setCadence] = useState<CadenceKey>(existing ? cadenceKey(existing.cadence) : "daily");
+  const [cadence, setCadence] = useState<CadenceKey>(opened ?? (existing ? cadenceKey(existing.cadence) : "daily"));
   const [days, setDays] = useState<number[]>(existing?.cadence.kind === "weekdays" ? existing.cadence.days : []);
+  const [everyDays, setEveryDays] = useState(existing?.cadence.kind === "every_n_days" ? existing.cadence.days : 3);
+  const [optional, setOptional] = useState(existing?.optional ?? false);
   const [steps, setSteps] = useState(() => (existing?.kind === "chain" ? draftFrom(existing.nodes) : newDraft()));
   const [target, setTarget] = useState(stagesOf?.targetTotal ?? 3.5);
   const [unit, setUnit] = useState(stagesOf?.unit ?? "L");
@@ -36,8 +41,13 @@ export function RoutineBuilder({ routineId, onClose }: { routineId: string | nul
   const [added, setAdded] = useState(0);
   const needsDays = cadence === "custom" && days.length === 0;
 
-  function cadenceRule() {
-    if (cadence === "custom") return { kind: "weekdays" as const, days };
+  function cadenceRule(): Recurrence {
+    if (cadence === "custom") return { kind: "weekdays", days };
+    if (cadence === "interval") {
+      // Keeps counting from the same day unless the interval itself changes.
+      const same = existing?.cadence.kind === "every_n_days" && existing.cadence.days === everyDays;
+      return same ? existing.cadence : { kind: "every_n_days", days: everyDays, anchor: routineDay };
+    }
     // Keeps the starting day of an "alternate days" routine when only other things are edited.
     if (existing && cadenceKey(existing.cadence) === cadence) return existing.cadence;
     return cadenceFor(cadence, routineDay);
@@ -45,7 +55,7 @@ export function RoutineBuilder({ routineId, onClose }: { routineId: string | nul
 
   async function save() {
     if (needsDays) return;
-    const base = { title, cadence: cadenceRule() };
+    const base = { title, cadence: cadenceRule(), optional };
     const body =
       kind === "chain"
         ? { ...base, kind, steps: toStepInputs(steps) }
@@ -54,6 +64,16 @@ export function RoutineBuilder({ routineId, onClose }: { routineId: string | nul
       existing ? { type: "routine.update", routineId: existing.id, ...body } : { type: "routine.create", ...body },
     );
     if (saved) onClose();
+  }
+
+  async function remove() {
+    if (existing && (await app.dispatch({ type: "routine.delete", routineId: existing.id }))) onClose();
+  }
+
+  function swapStages(index: number, other: number) {
+    const next = [...stages];
+    [next[index], next[other]] = [next[other], next[index]];
+    setStages(next);
   }
 
   const heading = existing ? "Edit Routine" : "New Routine";
@@ -84,6 +104,17 @@ export function RoutineBuilder({ routineId, onClose }: { routineId: string | nul
         </div>
         {cadence === "custom" && <DayToggles value={days} onChange={setDays} />}
         {needsDays && <p className="text-xs text-wait">Choose at least one day.</p>}
+        {cadence === "interval" && (
+          <label className="flex items-center gap-2 text-sm text-muted">
+            Every
+            <input type="number" min={1} max={365} className="field w-20" aria-label="Days between" value={everyDays} onChange={(e) => setEveryDays(Number(e.target.value))} />
+            days, counting from today
+          </label>
+        )}
+        <label className="flex items-center gap-2 text-sm text-muted">
+          <input type="checkbox" className="accent-done" checked={optional} onChange={(e) => setOptional(e.target.checked)} />
+          Optional: a reminder for spare time, skipping it is not a miss
+        </label>
 
         {kind === "chain" ? (
           <>
@@ -111,6 +142,18 @@ export function RoutineBuilder({ routineId, onClose }: { routineId: string | nul
                     value={stage.value}
                     onChange={(e) => change({ value: Number(e.target.value) })}
                   />
+                  <button type="button" className="btn-icon" aria-label={`Move stage ${index + 1} up`} disabled={index === 0} onClick={() => swapStages(index, index - 1)}>
+                    <ArrowUp size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    aria-label={`Move stage ${index + 1} down`}
+                    disabled={index === stages.length - 1}
+                    onClick={() => swapStages(index, index + 1)}
+                  >
+                    <ArrowDown size={14} />
+                  </button>
                   <button
                     type="button"
                     className="btn-icon"
@@ -138,6 +181,11 @@ export function RoutineBuilder({ routineId, onClose }: { routineId: string | nul
 
         {error && <p role="alert" className="text-sm text-alert">{error}</p>}
         <div className="flex justify-end gap-2">
+          {existing && (
+            <button type="button" className="btn-ghost mr-auto text-alert" title="Undo brings it back" onClick={() => void remove()}>
+              <Trash2 size={14} /> Delete routine
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>

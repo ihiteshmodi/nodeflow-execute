@@ -3,6 +3,8 @@
 import { Plus, Star, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { RoutinesSection } from "@/modules/execution/routines-today/routines-section";
+import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
+import { GroupSwitch } from "@/modules/tasks/group-switch";
 import { StepMap } from "@/modules/tasks/task-map/step-map";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
@@ -97,6 +99,7 @@ function TaskBox({ box }: { box: TaskBoxView }) {
           </button>
         </h2>
         <span className="pill border-line text-muted">{box.category}</span>
+        {box.group === "extra" && <span className="pill border-line text-muted">{GROUP_LABELS.extra}</span>}
         {box.total > 1 && (
           <span className="text-xs text-muted tabular-nums">
             {box.done} of {box.total} done
@@ -113,11 +116,12 @@ function TaskBox({ box }: { box: TaskBoxView }) {
 }
 
 function PickUp() {
-  const { app } = useApp();
+  const { app, ui } = useApp();
   const { state } = useAppView();
+  const { group } = useStore(ui.store);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const matches = open ? pickable(state, search) : [];
+  const matches = open ? pickable(state, search, group) : [];
 
   return (
     <div className="rounded-xl border border-dashed border-line p-3">
@@ -132,6 +136,9 @@ function PickUp() {
         open={open}
         onOpenChange={setOpen}
       >
+        <div className="px-2 py-1">
+          <GroupSwitch />
+        </div>
         <input autoFocus className="field mb-1" placeholder="Search the backlog" aria-label="Search the backlog" value={search} onChange={(e) => setSearch(e.target.value)} />
         {matches.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nothing found.</p>}
         {matches.map((task) => (

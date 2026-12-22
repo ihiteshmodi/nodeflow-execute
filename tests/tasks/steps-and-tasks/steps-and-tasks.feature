@@ -73,6 +73,12 @@ Feature: Steps and tasks
     When "Buy latch" is marked done in the Steps section
     Then it is listed under finished
 
+  Scenario: Mark a step of a task done from the backlog
+    Given the task "Fix the gate" is made from "Buy latch" and "Install latch"
+    When "Install latch" is marked done in the Steps section
+    Then it is listed under finished
+    And "Buy latch" is still open
+
   Scenario: Remove a step from a task
     Given the task "Fix the gate" is made from "Buy latch" and "Install latch"
     When "Buy latch" is removed from "Fix the gate"

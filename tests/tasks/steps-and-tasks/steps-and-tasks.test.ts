@@ -135,6 +135,15 @@ describe("steps and tasks", () => {
     expect(offered(app, "meghalaya")).toEqual(["Ask about Meghalaya poses", "Book a cab"]);
   });
 
+  it("marks a step of a task done from the backlog, even one waiting on an earlier step", () => {
+    const app = backlogSteps();
+    make(app, "Fix the gate", "Buy latch", "Install latch");
+    app.finishStep("Fix the gate", "Install latch");
+
+    expect(section(app, "steps", true).map((r) => r.title)).toEqual(["Install latch"]);
+    expect(section(app, "steps").map((r) => r.title)).toContain("Buy latch");
+  });
+
   it("shows a picked-up loose step as a one-step task", () => {
     const app = backlogSteps();
     pickUp(app, "Buy latch");

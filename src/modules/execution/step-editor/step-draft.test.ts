@@ -20,19 +20,30 @@ describe("step draft", () => {
     expect(shape(moveStep(steps, steps[2].key, -1))).toEqual(["a:", "c:0", "b:1"]);
   });
 
-  it("supports branches, and drops a dependency that would point forwards after a move", () => {
+  it("turns the link round when two linked steps of a branch are swapped", () => {
     let steps = titled("ui", "test", "deploy");
     steps = toggleDependency(steps, steps[2].key, steps[1].key);
     steps = toggleDependency(steps, steps[2].key, steps[0].key);
     expect(shape(steps)).toEqual(["ui:", "test:0", "deploy:0"]);
 
-    expect(shape(moveStep(steps, steps[0].key, 1))).toEqual(["test:", "ui:", "deploy:1"]);
+    expect(shape(moveStep(steps, steps[0].key, 1))).toEqual(["test:", "ui:0", "deploy:0"]);
   });
 
   it("hands a removed step's prerequisites to the steps that waited for it", () => {
     const steps = titled("a", "b", "c");
 
     expect(shape(removeStep(steps, steps[1].key))).toEqual(["a:", "c:0"]);
+  });
+
+  it("lists each follow-up right after its starter", () => {
+    const steps = draftFrom([
+      { id: "k1", title: "Kojic body", dependsOn: [] },
+      { id: "k2", title: "Kojic lips", dependsOn: [] },
+      { id: "m1", title: "Cream body", dependsOn: ["k1"] },
+      { id: "m2", title: "Cream lips", dependsOn: ["k2"] },
+    ]);
+
+    expect(steps.map((s) => s.title)).toEqual(["Kojic body", "Cream body", "Kojic lips", "Cream lips"]);
   });
 
   it("round-trips existing steps, keeping their ids and links", () => {

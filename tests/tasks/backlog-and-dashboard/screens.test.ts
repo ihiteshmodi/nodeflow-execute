@@ -142,7 +142,7 @@ describe("step map window", () => {
     expect(onScreen(app).titles).toEqual(["A", "B+C"]);
   });
 
-  it("gives steps with no order a place each, four at a time, with nothing to add between them", () => {
+  it("gives steps with no order a place each, four at a time, with no link between them", () => {
     const app = world();
     app.given("Trip", { steps: LETTERS, picked: true });
     const [first, second] = dashboard(app).boxes[0].places;

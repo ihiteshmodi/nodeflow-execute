@@ -1,8 +1,8 @@
 "use client";
 
-import { Lock, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
-import { CADENCE_LABELS, cadenceFor, presentRoutines, type CadenceKey, type RoutineView } from "./routines-presenter";
+import { CADENCE_LABELS, cadenceFor, presentRoutines, type RoutineView } from "./routines-presenter";
 
 export function RoutinesSection() {
   const { ui } = useApp();
@@ -29,6 +29,7 @@ export function RoutinesSection() {
               <li key={routine.id} className="card flex items-center gap-2 px-3 py-2 text-sm">
                 <span className="flex-1">{routine.title}</span>
                 <CadencePill routine={routine} />
+                <EditButton routine={routine} />
               </li>
             ))}
           </ul>
@@ -38,28 +39,43 @@ export function RoutinesSection() {
   );
 }
 
-export function CadencePill({ routine }: { routine: Pick<RoutineView, "id" | "title" | "cadence"> }) {
-  const { app } = useApp();
+function EditButton({ routine }: { routine: RoutineView }) {
+  const { ui } = useApp();
+  return (
+    <button type="button" className="btn-icon" aria-label={`Edit ${routine.title}`} title="Edit" onClick={() => ui.editRoutine({ id: routine.id })}>
+      <Pencil size={14} />
+    </button>
+  );
+}
+
+export function CadencePill({ routine }: { routine: Pick<RoutineView, "id" | "title" | "cadence" | "cadenceLabel"> }) {
+  const { app, ui } = useApp();
   const { routineDay } = useAppView();
-  const keys: CadenceKey[] = ["daily", "alternate", "mwf", ...(routine.cadence === "custom" ? (["custom"] as const) : [])];
+  const own = routine.cadence === "custom" || routine.cadence === "interval";
+
+  function choose(key: string) {
+    // These two need a detail first, so they open the editor.
+    if (key === "pick" || key === "every") ui.editRoutine({ id: routine.id, cadence: key === "pick" ? "custom" : "interval" });
+    else if (key === "daily" || key === "alternate" || key === "mwf") {
+      void app.dispatch({ type: "routine.setCadence", routineId: routine.id, cadence: cadenceFor(key, routineDay) });
+    }
+  }
 
   return (
     <select
-      className="pill cursor-pointer border-line bg-surface text-muted"
+      className="pill max-w-32 cursor-pointer border-line bg-surface text-muted"
       aria-label={`Cadence of ${routine.title}`}
-      value={routine.cadence}
-      onChange={(event) => {
-        const key = event.target.value as CadenceKey;
-        if (key !== "custom") {
-          void app.dispatch({ type: "routine.setCadence", routineId: routine.id, cadence: cadenceFor(key, routineDay) });
-        }
-      }}
+      value={own ? "own" : routine.cadence}
+      onChange={(event) => choose(event.target.value)}
     >
-      {keys.map((key) => (
+      {(["daily", "alternate", "mwf"] as const).map((key) => (
         <option key={key} value={key}>
           {CADENCE_LABELS[key]}
         </option>
       ))}
+      {own && <option value="own">{routine.cadenceLabel}</option>}
+      <option value="pick">{CADENCE_LABELS.custom}…</option>
+      <option value="every">{CADENCE_LABELS.interval}…</option>
     </select>
   );
 }
@@ -70,25 +86,23 @@ function RoutineCard({ routine }: { routine: RoutineView }) {
   return (
     <article className="card p-3" aria-label={routine.title}>
       <header className="mb-2 flex items-center gap-2">
-        <h3 className="flex-1 font-medium">{routine.title}</h3>
+        <h3 className="min-w-0 flex-1 font-medium break-words">{routine.title}</h3>
+        {routine.optional && <span className="pill border-line text-muted">optional</span>}
         <CadencePill routine={routine} />
+        <EditButton routine={routine} />
       </header>
 
       {routine.kind === "chain" ? (
         <ul className="space-y-1">
           {routine.steps.map((step) => (
             <li key={step.id} style={{ paddingLeft: step.depth * 20 }}>
-              <label className={`flex items-center gap-2 text-sm ${step.state === "locked" ? "text-muted" : "cursor-pointer"}`}>
-                {step.state === "locked" ? (
-                  <Lock size={13} />
-                ) : (
-                  <input
-                    type="checkbox"
-                    className="accent-done"
-                    checked={step.state === "done"}
-                    onChange={() => void app.dispatch({ type: "routine.checkNode", routineId: routine.id, nodeId: step.id })}
-                  />
-                )}
+              <label className={`flex cursor-pointer items-center gap-2 text-sm ${step.state === "locked" ? "text-muted" : ""}`}>
+                <input
+                  type="checkbox"
+                  className="accent-done"
+                  checked={step.state === "done"}
+                  onChange={() => void app.dispatch({ type: "routine.checkNode", routineId: routine.id, nodeId: step.id })}
+                />
                 <span className={step.state === "done" ? "text-muted line-through" : ""}>{step.title}</span>
               </label>
             </li>

@@ -98,6 +98,15 @@ describe("built-in database", () => {
     expect(loaded.routines).toEqual([]);
   });
 
+  it("turns the single remembered change of an earlier version into a list", async () => {
+    const record = { label: "Old change", tasks: { restore: [], added: [] }, routines: { restore: [], added: [] } };
+    await writeFile(oldFile, JSON.stringify({ ...savedData(), undo: record, redo: undefined }), "utf-8");
+
+    const loaded = await database().load();
+
+    expect([loaded.undo, loaded.redo]).toEqual([[record], []]);
+  });
+
   it("writes only the records that changed", () => {
     const app = world();
     app.given("Gate latch", { steps: ["Measure gate"], picked: true });

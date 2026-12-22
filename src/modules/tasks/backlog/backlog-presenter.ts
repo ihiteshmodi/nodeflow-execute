@@ -1,5 +1,6 @@
 import { isDue } from "@/modules/tasks/domain/schedule";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
+import { categoryGroup, groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
 import type { Step, Task } from "@/modules/tasks/domain/task";
 import type { AppState } from "@/modules/state/app-state";
 import { formatDay, localDate } from "@/shared/calendar/calendar-day";
@@ -7,13 +8,14 @@ import { formatDay, localDate } from "@/shared/calendar/calendar-day";
 export type BacklogSection = "steps" | "tasks";
 
 // One line of either section. `stepId` is set for a step that is part of a task.
-function entryRow(task: Task, today: string) {
+function entryRow(task: Task, group: Group, today: string) {
   return {
     key: task.id,
     taskId: task.id,
     stepId: null as string | null,
     title: task.title,
     category: task.category,
+    group,
     taskTitle: null as string | null,
     steps: task.steps.length,
     stepsDone: task.steps.filter((s) => s.state === "done").length,
@@ -28,13 +30,14 @@ function entryRow(task: Task, today: string) {
 
 export type BacklogRow = ReturnType<typeof entryRow>;
 
-function stepRow(task: Task, step: Step): BacklogRow {
+function stepRow(task: Task, step: Step, group: Group): BacklogRow {
   return {
     key: `${task.id}:${step.id}`,
     taskId: task.id,
     stepId: step.id,
     title: step.title,
     category: step.category ?? task.category,
+    group,
     taskTitle: task.title,
     steps: 0,
     stepsDone: 0,
@@ -48,22 +51,24 @@ function stepRow(task: Task, step: Step): BacklogRow {
 }
 
 // Every step, loose or not; or only the tasks built from them.
-function rows(tasks: Task[], section: BacklogSection, done: boolean, today: string): BacklogRow[] {
-  return tasks.flatMap((task) => {
+function rows(state: AppState, section: BacklogSection, done: boolean, today: string): BacklogRow[] {
+  return state.tasks.flatMap((task) => {
     const finished = task.doneOn !== null;
-    if (section === "tasks") return !isLoose(task) && finished === done ? [entryRow(task, today)] : [];
-    if (isLoose(task)) return finished === done ? [entryRow(task, today)] : [];
-    return task.steps.filter((s) => (s.state === "done") === done).map((s) => stepRow(task, s));
+    const group = groupOf(task, state.extraCategories);
+    if (section === "tasks") return !isLoose(task) && finished === done ? [entryRow(task, group, today)] : [];
+    if (isLoose(task)) return finished === done ? [entryRow(task, group, today)] : [];
+    return task.steps.filter((s) => (s.state === "done") === done).map((s) => stepRow(task, s, group));
   });
 }
 
 export function presentBacklog(
   state: AppState,
   today: string,
-  options: { section?: BacklogSection; category?: string | null; search?: string; done?: boolean },
+  options: { section?: BacklogSection; group?: GroupFilter; category?: string | null; search?: string; done?: boolean },
 ) {
   const wanted = options.search?.trim().toLowerCase() ?? "";
-  const listed = rows(state.tasks, options.section ?? "steps", options.done ?? false, today);
+  const group = options.group ?? "all";
+  const listed = rows(state, options.section ?? "steps", options.done ?? false, today).filter((r) => group === "all" || r.group === group);
   const names = [...new Set(listed.map((r) => r.category))].sort();
   const shown = listed.filter((r) => (!options.category || r.category === options.category) && r.text.toLowerCase().includes(wanted));
 
@@ -72,6 +77,7 @@ export function presentBacklog(
     groups: names
       .map((category) => ({
         category,
+        group: categoryGroup(category, state.extraCategories),
         rows: shown.filter((r) => r.category === category).sort((a, b) => Number(b.due) - Number(a.due)),
       }))
       .filter((group) => group.rows.length > 0),

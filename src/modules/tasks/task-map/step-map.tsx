@@ -1,13 +1,13 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Clock, FileText, Lock, Play, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Clock, FileText, Lock, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { sessionGroup } from "@/modules/tasks/domain/task";
 import type { NodeView, TaskBoxView } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { StepPicker } from "./step-picker";
-import { between, boxSlots, placeWindow } from "./step-places";
+import { boxSlots, placeWindow, spotBefore } from "./step-places";
 
 const DRAG_TYPE = "application/x-nodeflow-step";
 
@@ -41,28 +41,20 @@ export function StepMap({ box }: { box: TaskBoxView }) {
         </button>
         <ol className="flex min-w-0 flex-wrap items-start gap-y-2">
           {slots.map((place, index) => {
-            const previous = slots[index - 1];
-            const linked = previous && place ? place.some((n) => n.dependsOn.some((d) => previous.some((p) => p.stepId === d))) : false;
-            const spot = linked ? between(previous!, place!) : null;
+            // The place before this one, even when it is out of view.
+            const previous = box.places[view.start + index - 1] ?? null;
+            const linked = index > 0 && previous && place ? place.some((n) => n.dependsOn.some((d) => previous.some((p) => p.stepId === d))) : false;
+            const spot = place ? spotBefore(previous, place) : null;
             return (
               <li key={view.start + index} className="flex items-start">
-                {index > 0 && (
-                  <div className="relative flex h-32 w-5 shrink-0 items-center justify-center">
-                    {linked && (
-                      <span
-                        className={`absolute top-1/2 w-full border-t-2 ${previous!.every((n) => n.state === "done") ? "border-done" : "border-dashed border-line"}`}
-                      />
-                    )}
-                    {spot && (
-                      <AddStep
-                        label={`Add a step between these two places of ${box.title}`}
-                        taskId={box.id}
-                        after={spot.after}
-                        before={spot.before}
-                      />
-                    )}
-                  </div>
-                )}
+                <div className="relative flex h-32 w-5 shrink-0 items-center justify-center">
+                  {linked && (
+                    <span
+                      className={`absolute top-1/2 w-full border-t-2 ${previous!.every((n) => n.state === "done") ? "border-done" : "border-dashed border-line"}`}
+                    />
+                  )}
+                  {spot && <AddStep label={`Add a step before ${place![0].title}`} taskId={box.id} {...spot} />}
+                </div>
                 <div className="w-32 shrink-0 space-y-2">
                   {place?.map((node) => <StepCard key={node.stepId} box={box} node={node} />) ??
                     (atEnd && index === places.length ? (
@@ -111,6 +103,7 @@ function AddStep({
   taskId: string;
   after: string[];
   before: string[];
+  rowAfter?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const shape = square ? "h-32 w-32 rounded-lg border-dashed text-xs gap-1" : "h-5 w-5 rounded-full";
@@ -141,6 +134,8 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
   const [note, setNote] = useState("");
   const flash = flashStepId === node.stepId ? "animate-pulse ring-2 ring-done" : "";
   const ids = { taskId: box.id, stepId: node.stepId };
+  const open = node.state !== "done";
+  const swap = (stepId: string, withId: string) => void app.dispatch({ type: "step.swap", taskId: box.id, stepId, withId });
 
   function focus() {
     const task = state.tasks.find((t) => t.id === box.id);
@@ -159,15 +154,13 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
     <div className="relative">
       <div
         className={`flex h-32 w-32 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash}`}
-        draggable
+        draggable={open}
         onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, `${box.id}|${node.stepId}`)}
-        onDragOver={(event) => event.dataTransfer.types.includes(DRAG_TYPE) && event.preventDefault()}
+        onDragOver={(event) => open && event.dataTransfer.types.includes(DRAG_TYPE) && event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
           const [taskId, stepId] = event.dataTransfer.getData(DRAG_TYPE).split("|");
-          if (taskId === box.id && stepId !== node.stepId) {
-            void app.dispatch({ type: "step.move", taskId, stepId, afterId: node.stepId });
-          }
+          if (taskId === box.id && stepId !== node.stepId) swap(stepId, node.stepId);
         }}
       >
         <button
@@ -176,7 +169,11 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
           title={node.title}
           onClick={() => ui.openPanel(ids)}
         >
-          {node.state === "locked" && <Lock size={13} className="mt-0.5 shrink-0" />}
+          {node.state === "locked" && (
+            <span className="mt-0.5 shrink-0" title="Comes after an unfinished step">
+              <Lock size={13} />
+            </span>
+          )}
           <span className="line-clamp-3 min-w-0 flex-1 break-words">
             {node.state === "done" && "✓ "}
             {node.title}
@@ -185,19 +182,18 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
         </button>
 
         {node.state === "done" && <div className="text-xs text-done">done</div>}
-        {node.state === "locked" && <div className="text-xs">locked</div>}
         {node.waitingLabel && (
           <div className="truncate text-xs text-wait" title={node.waitingLabel}>
             {node.waitingLabel}
           </div>
         )}
 
-        {(node.state === "ready" || node.state === "waiting") && (
+        {open && (
           <div className="mt-1 flex gap-1">
             <button type="button" className="btn-done px-2 py-0.5 text-xs" onClick={() => void app.dispatch({ type: "step.finish", ...ids })}>
               Done
             </button>
-            {node.state === "ready" ? (
+            {node.state === "ready" && (
               <>
                 <button
                   type="button"
@@ -213,7 +209,8 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
                   <Play size={12} />
                 </button>
               </>
-            ) : (
+            )}
+            {node.state === "waiting" && (
               <button type="button" className="btn-ghost px-1.5 py-0.5 text-xs" onClick={() => void app.dispatch({ type: "step.resume", ...ids })}>
                 Resume
               </button>
@@ -221,6 +218,30 @@ function StepCard({ box, node }: { box: TaskBoxView; node: NodeView }) {
           </div>
         )}
       </div>
+      {(node.swapLeft || node.swapRight) && (
+        <div className="flex justify-between">
+          <button
+            type="button"
+            className="btn-icon p-0.5"
+            aria-label={`Move ${node.title} left`}
+            title="Swap with the card before"
+            disabled={!node.swapLeft}
+            onClick={() => swap(node.stepId, node.swapLeft!)}
+          >
+            <ArrowLeft size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn-icon p-0.5"
+            aria-label={`Move ${node.title} right`}
+            title="Swap with the card after"
+            disabled={!node.swapRight}
+            onClick={() => swap(node.stepId, node.swapRight!)}
+          >
+            <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
       {asking && node.state === "ready" && (
         <form
           className="popover left-0 mt-1 flex w-60 gap-1 p-2"

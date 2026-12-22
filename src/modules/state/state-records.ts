@@ -27,7 +27,9 @@ export function recordChanges(before: AppState | null, after: AppState): RecordC
     if (!before || order.join() !== old.map((item) => item.id).join()) put.push([ORDER_KEYS[kind], order]);
   }
 
+  if (after.extraCategories !== before?.extraCategories) put.push(["extraCategories", after.extraCategories]);
   if (after.settings !== before?.settings) put.push(["settings", after.settings]);
   if (after.undo !== before?.undo) put.push(["undo", after.undo]);
+  if (after.redo !== before?.redo) put.push(["redo", after.redo]);
   return { put, remove };
 }

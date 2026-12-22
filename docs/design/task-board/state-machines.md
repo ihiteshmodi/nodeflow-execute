@@ -45,14 +45,16 @@ stateDiagram-v2
   [*] --> Locked: has unfinished earlier steps
   [*] --> Next: has none
   Locked --> Next: earlier steps all done
-  Next --> Locked: a step is added before it
+  Next --> Locked: a step is added before it, or an earlier one is reopened
   Next --> Waiting: wait
   Waiting --> Next: resume
   Next --> Done: finish
+  Locked --> Done: finish early
   Waiting --> Done: finish
   Done --> Next: reopen
+  Done --> Locked: reopen with earlier steps unfinished
 ```
 
 - Steps can never form a loop.
-- A step that is waiting or done cannot get a new unfinished step before it.
-- A step can be reopened only while no later step is waiting or done.
+- A step is Locked while any step before it, however far back, is unfinished. Locked only shows the order; it can still be finished.
+- A change to the map cannot put a new unfinished step before one that is waiting or done.

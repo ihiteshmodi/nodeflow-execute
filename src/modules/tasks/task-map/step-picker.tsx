@@ -11,12 +11,14 @@ export function StepPicker({
   taskId,
   after,
   before,
+  rowAfter,
   browse = false,
   onAdded,
 }: {
   taskId: string;
   after: string[];
   before: string[];
+  rowAfter?: string | null; // where in the row; at the end when left out
   browse?: boolean; // list the backlog before anything is typed
   onAdded?: () => void;
 }) {
@@ -33,7 +35,7 @@ export function StepPicker({
     onAdded?.();
   };
   const take = ({ sourceId, sourceStepId }: Candidate) =>
-    void app.dispatch({ type: "step.take", taskId, sourceId, sourceStepId, after, before }).then(added);
+    void app.dispatch({ type: "step.take", taskId, sourceId, sourceStepId, after, before, rowAfter }).then(added);
 
   if (moving) {
     return (
@@ -61,7 +63,7 @@ export function StepPicker({
         className="flex gap-1 p-1"
         onSubmit={(event) => {
           event.preventDefault();
-          if (text.trim()) void app.dispatch({ type: "step.add", taskId, title: text, after, before }).then(added);
+          if (text.trim()) void app.dispatch({ type: "step.add", taskId, title: text, after, before, rowAfter }).then(added);
         }}
       >
         <input

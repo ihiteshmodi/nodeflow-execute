@@ -110,7 +110,7 @@ export function presentAnalytics(state: AppState, sessions: LoggedSession[], tod
     focus: focusReport(sessions, today),
     waiting: waitingReport(state),
     routines: state.routines
-      .filter((r) => r.cadence.kind === "every_day")
+      .filter((r) => r.cadence.kind === "every_day" && !r.optional)
       .map((routine) => ({
         id: routine.id,
         title: routine.title,

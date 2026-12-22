@@ -9,7 +9,7 @@ export function manifest() {
       "A loose step is a single to-do. A task is a named result made of steps. Both sit in a category.",
       'If a reply has "ok": false, nothing was changed. Read "error" and "choices", then try again.',
       "When a name is used twice, send the id from choices instead of the name.",
-      "One call is one change. undo takes back only the last one.",
+      "One call is one change. undo takes back the newest change; call it again to go further back.",
     ],
     tools: FUNCTIONS.map(({ name, description, parameters }) => ({
       type: "function" as const,

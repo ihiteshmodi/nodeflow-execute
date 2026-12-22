@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { cadenceKey } from "@/modules/execution/routines-today/routines-presenter";
+import { cadenceKey, cadenceLabel } from "@/modules/execution/routines-today/routines-presenter";
 import { CadencePill } from "@/modules/execution/routines-today/routines-section";
 import type { Settings } from "@/modules/state/app-state";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
@@ -88,7 +88,7 @@ export function SettingsForm({ saved }: { saved: Settings }) {
         {state.routines.map((routine) => (
           <div key={routine.id} className="card flex items-center gap-2 p-3 text-sm">
             <span className="flex-1">{routine.title}</span>
-            <CadencePill routine={{ id: routine.id, title: routine.title, cadence: cadenceKey(routine.cadence) }} />
+            <CadencePill routine={{ id: routine.id, title: routine.title, cadence: cadenceKey(routine.cadence), cadenceLabel: cadenceLabel(routine.cadence) }} />
             <button type="button" className="btn-ghost" onClick={() => ui.editRoutine({ id: routine.id })}>
               Edit
             </button>

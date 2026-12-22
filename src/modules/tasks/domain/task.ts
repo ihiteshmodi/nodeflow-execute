@@ -1,4 +1,5 @@
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
+import type { Group } from "./groups";
 
 export type StepState = "locked" | "ready" | "waiting" | "done";
 
@@ -19,6 +20,7 @@ export interface Task {
   id: string;
   title: string;
   category: string;
+  group?: Group; // set only when it differs from its category's
   section?: string;
   details: string;
   links: string[];

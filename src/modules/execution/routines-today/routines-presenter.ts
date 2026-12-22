@@ -1,25 +1,37 @@
-import { isDueOn, type Recurrence } from "@/modules/execution/recurrence/recurrence";
+import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
+import { isDueOn } from "@/modules/execution/recurrence/recurrence";
 import { chainGraph } from "@/modules/execution/tracking/routine-chain";
 import { stageProgress } from "@/modules/execution/tracking/routine-stages";
 import type { AppState, Routine, RoutineNode } from "@/modules/state/app-state";
 
-export type CadenceKey = "daily" | "alternate" | "mwf" | "custom";
+export type CadenceKey = "daily" | "alternate" | "mwf" | "custom" | "interval";
 
 export const CADENCE_LABELS: Record<CadenceKey, string> = {
   daily: "Daily",
   alternate: "Alt",
   mwf: "M/W/F",
-  custom: "Custom",
+  custom: "Pick days",
+  interval: "Every N days",
 };
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function cadenceKey(rule: Recurrence): CadenceKey {
   if (rule.kind === "every_day") return "daily";
   if (rule.kind === "every_other_day") return "alternate";
+  if (rule.kind === "every_n_days") return "interval";
   if (rule.kind === "weekdays" && [...rule.days].sort().join() === "1,3,5") return "mwf";
   return "custom";
 }
 
-export function cadenceFor(key: Exclude<CadenceKey, "custom">, today: string): Recurrence {
+// The schedule in a few words, with its own days or interval spelled out.
+export function cadenceLabel(rule: Recurrence): string {
+  if (rule.kind === "every_n_days") return `Every ${rule.days} days`;
+  if (rule.kind === "weekdays" && cadenceKey(rule) === "custom") return [...rule.days].sort().map((d) => DAY_NAMES[d]).join(", ");
+  return CADENCE_LABELS[cadenceKey(rule)];
+}
+
+export function cadenceFor(key: "daily" | "alternate" | "mwf", today: string): Recurrence {
   if (key === "daily") return { kind: "every_day" };
   if (key === "alternate") return { kind: "every_other_day", anchor: today };
   return { kind: "weekdays", days: [1, 3, 5] };
@@ -42,7 +54,13 @@ function orderByTrack(nodes: RoutineNode[]): { node: RoutineNode; depth: number 
 const amount = (value: number, unit: string) => `${value.toFixed(1)}${unit}`;
 
 function routineView(routine: Routine, today: string) {
-  const base = { id: routine.id, title: routine.title, cadence: cadenceKey(routine.cadence) };
+  const base = {
+    id: routine.id,
+    title: routine.title,
+    cadence: cadenceKey(routine.cadence),
+    cadenceLabel: cadenceLabel(routine.cadence),
+    optional: routine.optional ?? false,
+  };
 
   if (routine.kind === "chain") {
     const graph = chainGraph(routine.nodes, today);
@@ -72,7 +90,9 @@ function routineView(routine: Routine, today: string) {
 export type RoutineView = ReturnType<typeof routineView>;
 
 export function presentRoutines(state: AppState, today: string) {
-  const views = state.routines.map((r) => ({ due: isDueOn(r.cadence, today), view: routineView(r, today) }));
+  const views = state.routines
+    .map((r) => ({ due: isDueOn(r.cadence, today), view: routineView(r, today) }))
+    .sort((a, b) => Number(a.view.optional) - Number(b.view.optional));
   return {
     due: views.filter((v) => v.due).map((v) => v.view),
     later: views.filter((v) => !v.due).map((v) => v.view),

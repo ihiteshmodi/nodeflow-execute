@@ -1,11 +1,11 @@
 import { isDueOn, type Recurrence } from "@/modules/execution/recurrence/recurrence";
-import { chainGraph } from "@/modules/execution/tracking/routine-chain";
 import { stageProgress, type RoutineStage } from "@/modules/execution/tracking/routine-stages";
 import { MAX_PLANNED_MINUTES } from "@/modules/pomodoro/log-session/session-limits";
+import type { Group } from "@/modules/tasks/domain/groups";
 import { applyTaskAction, type TaskAction } from "@/modules/tasks/domain/task-actions";
 import { ActionError } from "@/shared/errors/action-error";
 import { type AppState, type Routine, type Settings } from "./app-state";
-import { describe, remember, takeBack } from "./undo";
+import { bringBack, describe, remember, takeBack } from "./undo";
 
 export { ActionError };
 
@@ -19,7 +19,7 @@ export interface ActionContext {
 // `dependsOn` holds positions of earlier steps. An `id` keeps an existing step's progress through an edit.
 export type StepInput = { id?: string; title: string; dependsOn: number[] };
 export type StageInput = { id?: string; label: string; value: number };
-type RoutineInput = { title: string; cadence: Recurrence } & (
+type RoutineInput = { title: string; cadence: Recurrence; optional?: boolean } & (
   | { kind: "chain"; steps: StepInput[] }
   | { kind: "stages"; targetTotal: number; unit: string; stages: StageInput[] }
 );
@@ -28,11 +28,14 @@ export type Action =
   | TaskAction
   | ({ type: "routine.create" } & RoutineInput)
   | ({ type: "routine.update"; routineId: string } & RoutineInput)
+  | { type: "routine.delete"; routineId: string }
   | { type: "routine.checkNode"; routineId: string; nodeId: string }
   | { type: "routine.checkStage"; routineId: string; stageId: string }
   | { type: "routine.setCadence"; routineId: string; cadence: Recurrence }
+  | { type: "category.setGroup"; category: string; group: Group }
   | { type: "settings.update"; settings: Settings }
-  | { type: "undo" };
+  | { type: "undo" }
+  | { type: "redo" };
 
 function findRoutine<T extends Routine["kind"]>(state: AppState, id: string, kind: T) {
   const routine = state.routines.find((r) => r.id === id);
@@ -73,10 +76,19 @@ function buildStages(inputs: StageInput[], newId: () => string, existing: Routin
   });
 }
 
+// A schedule that could never come due would hide the routine for good.
+function validCadence(rule: Recurrence): Recurrence {
+  if (rule.kind === "weekdays" && !rule.days.length) throw new ActionError("That schedule has no days: choose at least one");
+  if (rule.kind === "every_n_days" && !(Number.isInteger(rule.days) && rule.days >= 1 && rule.days <= 365)) {
+    throw new ActionError("That schedule needs a whole number of days from 1 to 365");
+  }
+  return rule;
+}
+
 function buildRoutine(input: RoutineInput, id: string, newId: () => string, previous?: Routine): Routine {
   const title = input.title.trim();
   if (!title) throw new ActionError("Routine needs a title");
-  const base = { id, title, cadence: input.cadence };
+  const base = { id, title, cadence: validCadence(input.cadence), ...(input.optional && { optional: true }) };
 
   if (input.kind === "chain") {
     const before = previous?.kind === "chain" ? previous.nodes : [];
@@ -105,28 +117,51 @@ const isTaskAction = (action: Action): action is TaskAction => /^(task|tasks|ste
 
 export function applyAction(state: AppState, action: Action, ctx: ActionContext): AppState {
   if (action.type === "undo") {
-    if (!state.undo) throw new ActionError("Nothing to undo");
-    return takeBack(state, state.undo);
+    if (!state.undo.length) throw new ActionError("Nothing to undo");
+    return takeBack(state);
+  }
+  if (action.type === "redo") {
+    if (!state.redo.length) throw new ActionError("Nothing to redo");
+    return bringBack(state);
   }
   const next = reduce(state, action, ctx);
-  return remember(state, next, describe(state, next, action), action.type === "settings.update");
+  return remember(state, next, describe(state, next, action));
 }
 
-export type Change = Exclude<Action, { type: "undo" }>;
+export type Change = Exclude<Action, { type: "undo" | "redo" }>;
 
-// Several actions saved, and undone, as one change. `work` returns the wording for the undo bar.
+// Several actions saved, and undone, as one change. `work` returns its wording.
 export function applyTogether(state: AppState, ctx: ActionContext, work: (apply: (action: Change) => AppState) => string) {
   let next = state;
   const label = work((action) => (next = reduce(next, action, ctx)));
   return { state: remember(state, next, label), label };
 }
 
+function reduceTasks(state: AppState, action: TaskAction, ctx: ActionContext): AppState {
+  const tasks = applyTaskAction(state.tasks, action, { ...ctx, extraCategories: state.extraCategories });
+  // A renamed category stays in its group.
+  if (action.type !== "tasks.renameCategory" || !state.extraCategories.includes(action.from)) return { ...state, tasks };
+  const extraCategories = [...new Set(state.extraCategories.map((c) => (c === action.from ? action.to.trim() : c)))];
+  return { ...state, tasks, extraCategories };
+}
+
+function setCategoryGroup(state: AppState, category: string, group: Group): AppState {
+  if (state.extraCategories.includes(category) === (group === "extra")) return state;
+  const rest = state.extraCategories.filter((c) => c !== category);
+  // Items that were moved on their own to where the category now is follow it again.
+  const tasks = state.tasks.map((t) => (t.category === category && t.group === group ? { ...t, group: undefined } : t));
+  return { ...state, tasks, extraCategories: group === "extra" ? [...rest, category] : rest };
+}
+
 function reduce(state: AppState, action: Change, ctx: ActionContext): AppState {
   const { today } = ctx;
 
-  if (isTaskAction(action)) return { ...state, tasks: applyTaskAction(state.tasks, action, ctx) };
+  if (isTaskAction(action)) return reduceTasks(state, action, ctx);
 
   switch (action.type) {
+    case "category.setGroup":
+      return setCategoryGroup(state, action.category, action.group);
+
     case "routine.create": {
       const routine = buildRoutine(action, ctx.newId(), ctx.newId);
       const createdOn = ctx.routineDay ?? today;
@@ -140,27 +175,21 @@ function reduce(state: AppState, action: Change, ctx: ActionContext): AppState {
       return replaceRoutine(state, { ...rebuilt, createdOn, history });
     }
 
+    case "routine.delete": {
+      if (!state.routines.some((r) => r.id === action.routineId)) throw new ActionError(`Unknown routine: ${action.routineId}`);
+      return { ...state, routines: state.routines.filter((r) => r.id !== action.routineId) };
+    }
+
     case "routine.checkNode": {
       const day = ctx.routineDay ?? today;
       const routine = findRoutine(state, action.routineId, "chain");
       if (!isDueOn(routine.cadence, day)) throw new ActionError(`Routine is not due today: ${routine.title}`);
       const node = routine.nodes.find((n) => n.id === action.nodeId);
       if (!node) throw new ActionError(`Unknown step: ${action.nodeId}`);
-
-      if (node.doneOn === day) {
-        const laterDone = routine.nodes.some((n) => n.dependsOn.includes(node.id) && n.doneOn === day);
-        if (laterDone) throw new ActionError(`Uncheck the later steps of ${routine.title} first`);
-        return replaceRoutine(
-          state,
-          withHistory({ ...routine, nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: null } : n)) }, day),
-        );
-      }
-
-      const step = chainGraph(routine.nodes, day).find((s) => s.id === node.id);
-      if (step?.state !== "ready") throw new ActionError(`Step is locked: ${node.title}`);
+      const doneOn = node.doneOn === day ? null : day;
       return replaceRoutine(
         state,
-        withHistory({ ...routine, nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: day } : n)) }, day),
+        withHistory({ ...routine, nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn } : n)) }, day),
       );
     }
 
@@ -179,7 +208,7 @@ function reduce(state: AppState, action: Change, ctx: ActionContext): AppState {
     case "routine.setCadence": {
       const routine = state.routines.find((r) => r.id === action.routineId);
       if (!routine) throw new ActionError(`Unknown routine: ${action.routineId}`);
-      return replaceRoutine(state, { ...routine, cadence: action.cadence });
+      return replaceRoutine(state, { ...routine, cadence: validCadence(action.cadence) });
     }
 
     case "settings.update": {

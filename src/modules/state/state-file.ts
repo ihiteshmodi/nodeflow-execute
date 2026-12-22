@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { upgradeTasks } from "@/modules/tasks/domain/loose-step";
 import { emptyState, type AppState } from "./app-state";
+import { asHistory } from "./undo";
 
 // The JSON file the app used before it had a database. Null when there is none.
 export function readStateFile(file: string): AppState | null {
@@ -17,7 +18,9 @@ export function readStateFile(file: string): AppState | null {
   return {
     tasks: upgradeTasks(saved.tasks ?? []),
     routines: saved.routines ?? [],
-    undo: saved.undo ?? null,
+    extraCategories: saved.extraCategories ?? [],
+    undo: asHistory(saved.undo),
+    redo: asHistory(saved.redo),
     settings: {
       ...empty.settings,
       ...saved.settings,

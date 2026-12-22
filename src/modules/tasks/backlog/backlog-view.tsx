@@ -1,24 +1,29 @@
 "use client";
 
-import { Check, Plus } from "lucide-react";
+import { ArrowRightLeft, Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { addDays } from "@/shared/calendar/calendar-day";
+import { GROUP_LABELS, type Group } from "@/modules/tasks/domain/groups";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
-import { useApp, useAppView } from "@/shared/composition/app-provider";
+import { GroupSwitch } from "@/modules/tasks/group-switch";
+import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
 import { presentBacklog, type BacklogRow, type BacklogSection } from "./backlog-presenter";
 import { REPEAT_OPTIONS, repeatRule, type RepeatOption } from "./repeat-options";
 
+const other = (group: Group): Group => (group === "extra" ? "focus" : "extra");
+
 export function BacklogView() {
-  const { app } = useApp();
+  const { app, ui } = useApp();
   const { state, today } = useAppView();
+  const { group } = useStore(ui.store);
   const [section, setSection] = useState<BacklogSection>("steps");
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [done, setDone] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [taskName, setTaskName] = useState("");
-  const view = presentBacklog(state, today, { section, category, search, done });
+  const view = presentBacklog(state, today, { section, group, category, search, done });
   // Steps that have since left the loose list drop out of the selection.
   const selected = chosen.filter((id) => state.tasks.some((t) => t.id === id && isLoose(t) && !t.doneOn));
   const total = view.categories.reduce((sum, c) => sum + c.count, 0);
@@ -38,6 +43,7 @@ export function BacklogView() {
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-5">
       <h1 className="text-lg font-semibold">Backlog</h1>
+      <GroupSwitch />
       <div className="flex gap-2" role="group" aria-label="Sections">
         <button type="button" aria-pressed={section === "steps"} className={section === "steps" ? "btn-done" : "btn-ghost"} onClick={() => show("steps")}>
           Steps
@@ -91,13 +97,23 @@ export function BacklogView() {
       )}
 
       {view.groups.length === 0 && <p className="text-sm text-muted">Nothing here.</p>}
-      {view.groups.map((group) => (
-        <section key={group.category} aria-label={group.category} className="space-y-1">
-          <h2 className="text-sm font-semibold text-muted">
-            {group.category} ({group.rows.length})
-          </h2>
+      {view.groups.map((block) => (
+        <section key={block.category} aria-label={block.category} className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-muted">
+              {block.category} ({block.rows.length})
+            </h2>
+            <button
+              type="button"
+              className="btn-ghost ml-auto py-0.5 text-xs text-muted"
+              title={`Every item in ${block.category}, unless moved on its own`}
+              onClick={() => void app.dispatch({ type: "category.setGroup", category: block.category, group: other(block.group) })}
+            >
+              <ArrowRightLeft size={12} /> Move category to {GROUP_LABELS[other(block.group)]}
+            </button>
+          </div>
           <ul className="card divide-y divide-line">
-            {group.rows.map((row) => (
+            {block.rows.map((row) => (
               <Row
                 key={row.key}
                 row={row}
@@ -132,20 +148,25 @@ function Row({
   const inTask = row.stepId !== null; // a step listed under its task; it is worked on from the task
   const loose = section === "steps" && !inTask;
   const on = (type: "task.pickUp" | "task.putBack" | "task.finish" | "task.reopen") => void app.dispatch({ type, taskId: row.taskId });
+  const tick = (type: "step.finish" | "step.reopen") => void app.dispatch({ type, taskId: row.taskId, stepId: row.stepId! });
+  const move = other(row.group);
 
   return (
     <li className="flex items-center gap-3 px-3 py-2 text-sm">
-      {section === "steps" && !done && (
-        <input
-          type="checkbox"
-          className="accent-ready disabled:opacity-20"
-          aria-label={`Select ${row.title}`}
-          title={inTask ? "Already part of a task" : undefined}
-          disabled={inTask}
-          checked={selected}
-          onChange={(e) => onSelect(e.target.checked)}
-        />
-      )}
+      {section === "steps" &&
+        !done &&
+        (inTask ? (
+          <span aria-hidden className="w-[13px] shrink-0" />
+        ) : (
+          <input
+            type="checkbox"
+            className="accent-ready"
+            aria-label={`Select ${row.title}`}
+            title="Select to make a task"
+            checked={selected}
+            onChange={(e) => onSelect(e.target.checked)}
+          />
+        ))}
       <button type="button" className="min-w-0 flex-1 cursor-pointer text-left break-words hover:underline" onClick={() => ui.openPanel({ taskId: row.taskId, stepId: row.stepId })}>
         {row.title}
       </button>
@@ -163,13 +184,24 @@ function Row({
       {row.when && <span className={`pill ${row.due ? "border-wait/60 text-wait" : "border-line text-muted"}`}>{row.when}</span>}
       {row.repeats && <span className="text-xs text-muted">repeats</span>}
       {done && <span className="text-xs text-muted">{row.doneOn}</span>}
-      {done && !inTask && (
-        <button type="button" className="btn-ghost text-xs" onClick={() => on("task.reopen")}>
+      {done && (
+        <button type="button" className="btn-ghost text-xs" onClick={() => (inTask ? tick("step.reopen") : on("task.reopen"))}>
           Reopen
         </button>
       )}
-      {!done && loose && (
-        <button type="button" className="btn-icon" aria-label={`Finish ${row.title}`} title="Mark done" onClick={() => on("task.finish")}>
+      {!inTask && (
+        <button
+          type="button"
+          className="btn-icon"
+          aria-label={`Move ${row.title} to ${GROUP_LABELS[move]}`}
+          title={`Move to ${GROUP_LABELS[move]}`}
+          onClick={() => void app.dispatch({ type: "tasks.setGroup", taskIds: [row.taskId], group: move })}
+        >
+          <ArrowRightLeft size={14} />
+        </button>
+      )}
+      {!done && (loose || inTask) && (
+        <button type="button" className="btn-icon" aria-label={`Finish ${row.title}`} title="Mark done" onClick={() => (inTask ? tick("step.finish") : on("task.finish"))}>
           <Check size={14} />
         </button>
       )}

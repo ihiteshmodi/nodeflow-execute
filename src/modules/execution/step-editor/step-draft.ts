@@ -36,9 +36,7 @@ export function removeStep(steps: DraftStep[], key: string): DraftStep[] {
     }));
 }
 
-const isLinear = (steps: DraftStep[]) =>
-  steps.every((s, i) => s.dependsOn.join() === (i === 0 ? "" : steps[i - 1].key));
-
+// Swaps a step with its neighbour. When one waits for the other they trade places in the chain too.
 export function moveStep(steps: DraftStep[], key: string, delta: -1 | 1): DraftStep[] {
   const from = steps.findIndex((s) => s.key === key);
   const to = from + delta;
@@ -46,11 +44,13 @@ export function moveStep(steps: DraftStep[], key: string, delta: -1 | 1): DraftS
 
   const moved = [...steps];
   [moved[from], moved[to]] = [moved[to], moved[from]];
-  if (isLinear(steps)) return moved.map((s, i) => ({ ...s, dependsOn: i === 0 ? [] : [moved[i - 1].key] }));
+  const [upper, lower] = from < to ? [steps[from], steps[to]] : [steps[to], steps[from]];
+  if (!lower.dependsOn.includes(upper.key)) return moved;
 
-  return moved.map((s, i) => {
-    const earlier = new Set(moved.slice(0, i).map((m) => m.key));
-    return { ...s, dependsOn: s.dependsOn.filter((d) => earlier.has(d)) };
+  const trade = (k: string) => (k === upper.key ? lower.key : k === lower.key ? upper.key : k);
+  return moved.map((s) => {
+    const own = s.key === upper.key ? lower.dependsOn : s.key === lower.key ? upper.dependsOn : s.dependsOn;
+    return { ...s, dependsOn: own.map(trade) };
   });
 }
 
@@ -68,8 +68,16 @@ interface ExistingStep {
   dependsOn: string[];
 }
 
+// Listed the way the card shows them: each starter followed by what waits for it.
 export function draftFrom(nodes: ExistingStep[]): DraftStep[] {
-  return nodes.map((n) => ({ key: n.id, id: n.id, title: n.title, dependsOn: n.dependsOn }));
+  const ordered: ExistingStep[] = [];
+  const visit = (node: ExistingStep) => {
+    if (ordered.includes(node) || !node.dependsOn.every((d) => ordered.some((o) => o.id === d))) return;
+    ordered.push(node);
+    nodes.filter((n) => n.dependsOn.includes(node.id)).forEach(visit);
+  };
+  nodes.filter((n) => !n.dependsOn.length).forEach(visit);
+  return ordered.map((n) => ({ key: n.id, id: n.id, title: n.title, dependsOn: n.dependsOn }));
 }
 
 export function toStepInputs(steps: DraftStep[]): StepInput[] {

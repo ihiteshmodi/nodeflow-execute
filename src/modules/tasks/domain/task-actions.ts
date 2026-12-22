@@ -2,6 +2,7 @@ import { nextDueOn, type Recurrence } from "@/modules/execution/recurrence/recur
 import { addDays } from "@/shared/calendar/calendar-day";
 import { ActionError } from "@/shared/errors/action-error";
 import { parseTitle, schedule } from "./schedule";
+import { categoryGroup, type Group } from "./groups";
 import { asLoose, blankStep, isLoose, withOwnStep } from "./loose-step";
 import * as graph from "./step-graph";
 import type { Step, Task } from "./task";
@@ -33,12 +34,13 @@ export type TaskAction =
   | { type: "task.make"; title: string; sourceIds: string[] }
   | { type: "tasks.import"; tasks: ImportedTask[] }
   | { type: "tasks.renameCategory"; from: string; to: string }
-  | ({ type: "step.add"; title: string; after: string[]; before: string[] } & OnTask)
-  | ({ type: "step.take"; sourceId: string; sourceStepId: string | null; after: string[]; before: string[] } & OnTask)
+  | { type: "tasks.setGroup"; taskIds: string[]; group: Group | null }
+  | ({ type: "step.add"; title: string; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
+  | ({ type: "step.take"; sourceId: string; sourceStepId: string | null; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
   | ({ type: "step.release" } & OnStep)
   | ({ type: "step.connect"; from: string; to: string } & OnTask)
   | ({ type: "step.disconnect"; from: string; to: string } & OnTask)
-  | ({ type: "step.move"; afterId: string } & OnStep)
+  | ({ type: "step.swap"; withId: string } & OnStep)
   | ({ type: "step.update"; title: string; details: string; links: string[] } & OnStep)
   | ({ type: "step.wait"; note?: string } & OnStep)
   | ({ type: "step.resume" } & OnStep)
@@ -50,6 +52,7 @@ export interface TaskContext {
   today: string;
   now: string;
   newId: () => string;
+  extraCategories: string[]; // the categories in Extra Time
 }
 
 function named(value: string, what: string): string {
@@ -122,7 +125,7 @@ function make(tasks: Task[], sourceIds: string[], name: string, ctx: TaskContext
   if (own.length === 1) return replace(tasks, { ...own[0], title, lastTouchedOn: ctx.today });
 
   const steps = own.reduce<Step[]>((done, { steps: [step] }) => graph.addStep(done, step, done.slice(-1).map((s) => s.id), []), []);
-  const made: Task = { ...blankTask(ctx, title, chosen[0].category), steps, sources: chosen.flatMap((t) => t.sources) };
+  const made: Task = { ...blankTask(ctx, title, chosen[0].category), group: chosen[0].group, steps, sources: chosen.flatMap((t) => t.sources) };
   const gone = new Set(chosen.map((t) => t.id));
   return [...tasks.filter((t) => !gone.has(t.id)), made];
 }
@@ -145,7 +148,7 @@ function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>,
     remaining = graph.deleteStep(source.steps, found.id);
   }
 
-  const steps = graph.addStep(target.steps, step, action.after, action.before);
+  const steps = graph.addStep(target.steps, step, action.after, action.before, action.rowAfter);
   const sources = remaining.length ? target.sources : [...target.sources, ...source.sources];
   const next = replace(tasks, withSteps({ ...target, sources }, steps, ctx.today));
   return remaining.length ? replace(next, withSteps(source, remaining, ctx.today)) : next.filter((t) => t.id !== source.id);
@@ -157,6 +160,7 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
   const remaining = graph.deleteStep(source.steps, stepId);
   const entry: Task = {
     ...blankTask(ctx, step.title, step.category ?? source.category),
+    group: source.group,
     details: step.details,
     links: step.links,
     doneOn: step.state === "done" ? ctx.today : null,
@@ -192,6 +196,16 @@ function renameCategory(tasks: Task[], from: string, to: string, today: string):
       steps: task.steps.map((s) => (s.category === from ? { ...s, category: name } : s)),
       lastTouchedOn: today,
     };
+  });
+}
+
+// A choice that matches the category's group is dropped, so the item moves with its category again.
+function setGroup(tasks: Task[], ids: string[], group: Group | null, extraCategories: string[]): Task[] {
+  const chosen = new Set(ids.map((id) => find(tasks, id).id));
+  return tasks.map((task) => {
+    if (!chosen.has(task.id)) return task;
+    const own = group && group !== categoryGroup(task.category, extraCategories) ? group : undefined;
+    return own === task.group ? task : { ...task, group: own };
   });
 }
 
@@ -244,7 +258,7 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
     }
     case "step.add": {
       const step = { id: ctx.newId(), title: named(action.title, "A step"), details: "", links: [] };
-      if (!isLoose(task)) return steps(graph.addStep(task.steps, step, action.after, action.before));
+      if (!isLoose(task)) return steps(graph.addStep(task.steps, step, action.after, action.before, action.rowAfter));
       const base = withOwnStep(task, ctx.newId(), now);
       return withSteps(base, graph.addStep(base.steps, step, [base.steps[0].id], []), today);
     }
@@ -252,8 +266,8 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
       return steps(graph.connect(task.steps, action.from, action.to));
     case "step.disconnect":
       return steps(graph.disconnect(task.steps, action.from, action.to));
-    case "step.move":
-      return steps(graph.moveAfter(task.steps, action.stepId, action.afterId));
+    case "step.swap":
+      return steps(graph.swapSteps(task.steps, action.stepId, action.withId));
     case "step.update": {
       graph.requireStep(task.steps, action.stepId);
       const changes = { title: named(action.title, "A step"), details: action.details.trim(), links: webLinks(action.links) };
@@ -296,6 +310,8 @@ export function applyTaskAction(tasks: Task[], action: TaskAction, ctx: TaskCont
       return importTasks(tasks, action.tasks, ctx);
     case "tasks.renameCategory":
       return renameCategory(tasks, action.from, action.to, ctx.today);
+    case "tasks.setGroup":
+      return setGroup(tasks, action.taskIds, action.group, ctx.extraCategories);
   }
 
   const task = find(tasks, action.taskId);

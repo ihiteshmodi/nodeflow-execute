@@ -36,7 +36,7 @@ function readArguments({ name, parameters: { properties, required } }: AgentFunc
 }
 
 async function undo(service: StateService): Promise<AgentReply> {
-  const { undo: last } = await service.getState();
+  const last = (await service.getState()).undo.at(-1);
   await service.act({ type: "undo" });
   return { ok: true, message: `Undone: ${last?.label}` };
 }

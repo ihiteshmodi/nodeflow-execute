@@ -14,6 +14,7 @@ interface RoutineBase {
   id: string;
   title: string;
   cadence: Recurrence;
+  optional?: boolean; // a reminder for spare time: skipping it is not a miss
   createdOn?: string;
   history?: Record<string, number>; // day -> fraction completed, 0 to 1
 }
@@ -31,15 +32,19 @@ export interface Settings {
 export interface AppState {
   tasks: Task[];
   routines: Routine[];
+  extraCategories: string[]; // categories that belong to Extra Time; the rest are Focus
   settings: Settings;
-  undo: UndoRecord | null; // how to take back the last change
+  undo: UndoRecord[]; // changes that can be taken back, newest last
+  redo: UndoRecord[];
 }
 
 export function emptyState(): AppState {
   return {
     tasks: [],
     routines: [],
-    undo: null,
+    extraCategories: [],
+    undo: [],
+    redo: [],
     settings: { resetHour: 0, vaultPath: "vault/Productivity", durations: { focus: 25, break: 5, quick: 2 } },
   };
 }

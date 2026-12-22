@@ -34,7 +34,7 @@ curl -X POST http://localhost:3000/api/agent -H 'Content-Type: application/json'
 
 - Tasks, steps and routines are named, not numbered. A wrong or repeated name changes nothing; the reply lists the closest `choices`.
 - A failed call answers `400` with `{"ok": false, "error": "…"}` and saves nothing, even when only one of several names was wrong.
-- The agent deletes without asking. One call is one change, and **Undo** takes back only the last one.
+- The agent deletes without asking. One call is one change; **Undo** takes back the newest one, and can be repeated.
 - It cannot change settings, create or edit routines, or use the timer.
 
 All functions are defined in [`src/modules/agent/agent-actions/catalog.ts`](src/modules/agent/agent-actions/catalog.ts).
@@ -50,12 +50,14 @@ The notes are only read. Each file becomes a category (`04_Home_Maintenance.md` 
 
 ## Pages
 
-- **Dashboard**: one box per picked-up task with four fixed places for its step map (the last finished step, the current one and two ahead), today's routines, due tasks and what you finished today. "+ step" adds a new step or one from the backlog (search by title, category or task name; title matches come first); a step taken from another task is moved after a confirm. Picking up a loose step makes a one-step task.
-- **Backlog**: two sections. **Steps** lists every action (add them here with dates and repeats, or tick loose ones to make a task); **Tasks** lists the named results built from them.
+- **Dashboard**: one box per picked-up task with four fixed places for its step map (the last finished step, the current one and two ahead), today's routines, due tasks and what you finished today. "+ step", and the "+" in front of any card that is not done, add a new step or one from the backlog (search by title, category or task name; title matches come first); a step taken from another task is moved after a confirm. Drop a card on another, or use its arrows, to swap them. Any step can be marked done, whatever its order. Picking up a loose step makes a one-step task.
+- **Routines**: the pencil on a card renames, reorders or deletes it. A schedule can be daily, alternate days, M/W/F, any weekdays or every N days. An optional routine is a reminder that does not count against consistency.
+- **Backlog**: two sections. **Steps** lists every action (add them here with dates and repeats, mark any of them done, or tick loose ones to make a task); **Tasks** lists the named results built from them.
+- **Focus and Extra Time**: two groups above the categories, used by the backlog and "Pick up a task". A category belongs to one; a single item can be moved on its own. The last view is remembered.
 - **Analytics**: steps and tasks finished, untouched work, focus time, waiting time and routine consistency.
 - **Settings**: timer lengths, vault folder and the hour a new routine day starts.
 
-After you add, rename, tick, park, move or delete something, an **Undo** bar takes back that last change.
+**Undo** and **Redo** in the top bar (⌘Z / Ctrl+Z, ⇧⌘Z / Ctrl+Y) cover the last 50 changes to tasks, steps, routines and groups. Timer sessions and Settings are not included.
 
 ## Scripts
 

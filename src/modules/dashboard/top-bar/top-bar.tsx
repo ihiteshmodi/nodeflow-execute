@@ -7,6 +7,7 @@ import { PomodoroWidget } from "@/modules/pomodoro/timer/pomodoro-widget";
 import type { DashboardFilter } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { presentStatus } from "./status-presenter";
+import { HistoryButtons } from "./history-buttons";
 
 const TABS = [
   { href: "/", label: "Dashboard" },
@@ -53,6 +54,7 @@ export function TopBar() {
       <PomodoroWidget />
 
       <div className="flex items-center gap-1 xl:gap-2">
+        <HistoryButtons />
         {(["waiting", "untouched"] as const).map((key) => (
           <button
             key={key}

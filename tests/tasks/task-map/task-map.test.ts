@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { taskStatus } from "@/modules/tasks/domain/task";
+import { spotBefore } from "@/modules/tasks/task-map/step-places";
 import { world } from "../world";
 
 const GATE = "Fix the gate";
@@ -11,6 +13,17 @@ describe("task map", () => {
     app.connect(GATE, "Buy latch", "Install");
   };
   const ids = (step: string) => ({ taskId: app.task(GATE).id, stepId: app.step(GATE, step).id });
+  const swap = (step: string, other: string) => app.act({ type: "step.swap", ...ids(step), withId: app.step(GATE, other).id });
+  const places = () => presentDashboard(app.state, "2026-12-22", 0).boxes[0].places;
+  const row = () => places().flat().map((n) => n.title);
+  const node = (title: string) => places().flat().find((n) => n.title === title)!;
+  // What the "+" in front of a card does.
+  const spot = (card: string) => {
+    const all = places();
+    const at = all.findIndex((place) => place.some((n) => n.title === card));
+    return spotBefore(all[at - 1] ?? null, all[at]);
+  };
+  const addInFrontOf = (card: string, title: string) => app.act({ type: "step.add", taskId: app.task(GATE).id, title, ...spot(card)! });
 
   beforeEach(() => {
     app = world();
@@ -26,11 +39,6 @@ describe("task map", () => {
     order();
     app.finishStep(GATE, "Video");
     expect(app.states(GATE)["Buy latch"]).toBe("ready");
-  });
-
-  it("refuses to finish a locked step", () => {
-    order();
-    expect(() => app.finishStep(GATE, "Install")).toThrow(/locked/);
   });
 
   it("adds a step between two steps", () => {
@@ -66,6 +74,80 @@ describe("task map", () => {
     expect(app.step(GATE, "Buy latch")).toMatchObject({ details: "Size 40 mm", links: ["https://example.com/latch"] });
   });
 
+  it("marks a step done early, leaving the next one waiting for the step before", () => {
+    order();
+    app.finishStep(GATE, "Buy latch");
+
+    expect(row()).toEqual(["Video", "Buy latch", "Install"]);
+    expect(app.states(GATE)).toEqual({ Video: "ready", "Buy latch": "done", Install: "locked" });
+    app.finishStep(GATE, "Video");
+    expect(app.states(GATE).Install).toBe("ready");
+  });
+
+  it("reopens any done step", () => {
+    order();
+    app.finishStep(GATE, "Video");
+    app.finishStep(GATE, "Buy latch");
+    app.act({ type: "step.reopen", ...ids("Video") });
+
+    expect(app.states(GATE)).toEqual({ Video: "ready", "Buy latch": "done", Install: "locked" });
+  });
+
+  it("swaps two steps that have no order", () => {
+    swap("Install", "Video");
+
+    expect(row()).toEqual(["Install", "Buy latch", "Video"]);
+    expect(Object.values(app.states(GATE))).toEqual(["ready", "ready", "ready"]);
+  });
+
+  it("swaps two ordered steps, keeping the chain", () => {
+    order();
+    app.finishStep(GATE, "Video");
+    swap("Install", "Buy latch");
+
+    expect(row()).toEqual(["Video", "Install", "Buy latch"]);
+    expect(app.states(GATE)).toEqual({ Video: "done", Install: "ready", "Buy latch": "locked" });
+  });
+
+  it("refuses to move a done step", () => {
+    app.finishStep(GATE, "Video");
+
+    expect(() => swap("Buy latch", "Video")).toThrow(/done/);
+  });
+
+  it("points the arrows of a card at its neighbours, and gives done cards none", () => {
+    expect(node("Video")).toMatchObject({ swapLeft: null, swapRight: node("Buy latch").stepId });
+
+    app.finishStep(GATE, "Video");
+
+    expect(node("Video")).toMatchObject({ swapLeft: null, swapRight: null });
+    expect(node("Buy latch")).toMatchObject({ swapLeft: null, swapRight: node("Install").stepId });
+  });
+
+  it.each([
+    ["Buy latch", ["Video", "Collect documents", "Buy latch", "Install"]],
+    ["Video", ["Collect documents", "Video", "Buy latch", "Install"]],
+  ])("adds a step with no lock in front of %s", (card, expected) => {
+    addInFrontOf(card, "Collect documents");
+
+    expect(row()).toEqual(expected);
+    expect(Object.values(app.states(GATE))).not.toContain("locked");
+  });
+
+  it("adds a step into a chain from the card after it", () => {
+    order();
+    addInFrontOf("Buy latch", "Measure");
+
+    expect(row()).toEqual(["Video", "Measure", "Buy latch", "Install"]);
+    expect(app.states(GATE)).toMatchObject({ Measure: "locked", "Buy latch": "locked" });
+  });
+
+  it("offers no + in front of a done step", () => {
+    app.finishStep(GATE, "Video");
+
+    expect(spot("Video")).toBeNull();
+  });
+
   it("finishes the task with its last step", () => {
     order();
     app.finishStep(GATE, "Video");
@@ -74,28 +156,10 @@ describe("task map", () => {
     expect(taskStatus(app.task(GATE))).toBe("done");
   });
 
-  it("moves a dragged step to just after the one it was dropped on", () => {
-    order();
-    app.act({ type: "step.move", ...ids("Install"), afterId: app.step(GATE, "Video").id });
-
-    app.finishStep(GATE, "Video");
-    expect(app.states(GATE)).toMatchObject({ Install: "ready", "Buy latch": "locked" });
-  });
-
   it("joins the steps around a deleted one", () => {
     order();
     app.act({ type: "step.delete", ...ids("Buy latch") });
 
     expect(app.states(GATE)).toEqual({ Video: "ready", Install: "locked" });
-  });
-
-  it("reopens a step only while nothing after it has moved on", () => {
-    order();
-    app.finishStep(GATE, "Video");
-    app.finishStep(GATE, "Buy latch");
-
-    expect(() => app.act({ type: "step.reopen", ...ids("Video") })).toThrow(/later step/);
-    app.act({ type: "step.reopen", ...ids("Buy latch") });
-    expect(app.states(GATE)).toEqual({ Video: "done", "Buy latch": "ready", Install: "locked" });
   });
 });

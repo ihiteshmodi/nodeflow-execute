@@ -1,6 +1,6 @@
 import { open, type RootDatabase } from "lmdb";
 import { emptyState, type AppState, type Routine, type Settings } from "./app-state";
-import type { UndoRecord } from "./undo";
+import { asHistory } from "./undo";
 import { readStateFile } from "./state-file";
 import { ORDER_KEYS, recordChanges, type RecordKey } from "./state-records";
 import type { StateRepository } from "./state-repository";
@@ -41,8 +41,11 @@ export function createLmdbStateRepository(dir: string, oldFile: string): StateRe
     return {
       tasks: all<Task>("task"),
       routines: all<Routine>("routine"),
+      // Absent in a database written by an earlier version.
+      extraCategories: (db!.get("extraCategories") as string[] | undefined) ?? [],
       settings: db!.get("settings") as Settings,
-      undo: db!.get("undo") as UndoRecord | null,
+      undo: asHistory(db!.get("undo")),
+      redo: asHistory(db!.get("redo")),
     };
   }
 

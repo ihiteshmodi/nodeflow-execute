@@ -1,4 +1,5 @@
 import { ActionError } from "@/shared/errors/action-error";
+import { unblockedIds } from "@/shared/graph/unblocked";
 import type { Step } from "./task";
 
 export type NewStep = Omit<Step, "dependsOn" | "state"> & { state?: Step["state"] };
@@ -17,12 +18,14 @@ export function requireStep(steps: Step[], id: string): Step {
   return step;
 }
 
-// Waiting and done steps stay as they are; the others are locked or ready according to their links.
+const clearOf = (steps: Step[]) => unblockedIds(steps, (s) => s.state === "done");
+
+// Waiting and done steps stay as they are; the others show as locked while anything before them is unfinished.
 function unlock(steps: Step[]): Step[] {
-  const done = new Set(steps.filter((s) => s.state === "done").map((s) => s.id));
+  const clear = clearOf(steps);
   return steps.map((step) => {
     if (step.state === "done" || step.state === "waiting") return step;
-    return { ...step, state: step.dependsOn.every((id) => done.has(id)) ? "ready" : "locked" };
+    return { ...step, state: clear.has(step.id) ? "ready" : "locked" };
   });
 }
 
@@ -41,38 +44,51 @@ function hasLoop(steps: Step[]): boolean {
   return steps.some((s) => visit(s.id, new Set()));
 }
 
+const underWay = (step: Step) => step.state === "done" || step.state === "waiting";
+
 // Every change to the links goes through here, so the map can never become impossible.
-function relinked(steps: Step[]): Step[] {
+// A step finished early already has unfinished work before it; an edit may not put any in front of the others.
+function relinked(steps: Step[], previous: Step[]): Step[] {
   if (hasLoop(steps)) throw new ActionError("That would make the steps wait for each other in a loop");
-  const done = new Set(steps.filter((s) => s.state === "done").map((s) => s.id));
-  for (const step of steps) {
-    if ((step.state === "done" || step.state === "waiting") && !step.dependsOn.every((id) => done.has(id))) {
-      throw new ActionError(`"${step.title}" is already under way, so nothing unfinished can come before it`);
-    }
-  }
+  const wasClear = clearOf(previous);
+  const isClear = clearOf(steps);
+  const early = new Set(previous.filter((s) => !wasClear.has(s.id)).map((s) => s.id));
+  const blocked = steps.find((s) => underWay(s) && !early.has(s.id) && !isClear.has(s.id));
+  if (blocked) throw new ActionError(`"${blocked.title}" is already under way, so nothing unfinished can come before it`);
   return unlock(steps);
 }
 
 const unique = (ids: string[]) => [...new Set(ids)];
 
 // The new step comes after `after`; each step in `before` then waits for it instead.
-export function addStep(steps: Step[], step: NewStep, after: string[], before: string[]): Step[] {
+// `rowAfter` places it in the row: after that step, at the front for null, at the end when left out.
+export function addStep(steps: Step[], step: NewStep, after: string[], before: string[], rowAfter?: string | null): Step[] {
   [...after, ...before].forEach((id) => requireStep(steps, id));
+  const done = steps.find((s) => before.includes(s.id) && s.state === "done");
+  if (done) throw new ActionError(`"${done.title}" is already under way, so nothing unfinished can come before it`);
   const rewired = steps.map((s) =>
     before.includes(s.id) ? { ...s, dependsOn: unique([...s.dependsOn.filter((d) => !after.includes(d)), step.id]) } : s,
   );
-  return relinked([...rewired, { ...step, dependsOn: unique(after), state: step.state ?? "locked" }]);
+  const index = rowAfter === undefined ? rewired.length : rowAfter === null ? 0 : rewired.indexOf(requireStep(rewired, rowAfter)) + 1;
+  rewired.splice(index, 0, { ...step, dependsOn: unique(after), state: step.state ?? "locked" });
+  return relinked(rewired, steps);
 }
 
 export function connect(steps: Step[], from: string, to: string): Step[] {
   requireStep(steps, from);
   requireStep(steps, to);
-  return relinked(steps.map((s) => (s.id === to ? { ...s, dependsOn: unique([...s.dependsOn, from]) } : s)));
+  return relinked(
+    steps.map((s) => (s.id === to ? { ...s, dependsOn: unique([...s.dependsOn, from]) } : s)),
+    steps,
+  );
 }
 
 export function disconnect(steps: Step[], from: string, to: string): Step[] {
   requireStep(steps, to);
-  return relinked(steps.map((s) => (s.id === to ? { ...s, dependsOn: s.dependsOn.filter((d) => d !== from) } : s)));
+  return relinked(
+    steps.map((s) => (s.id === to ? { ...s, dependsOn: s.dependsOn.filter((d) => d !== from) } : s)),
+    steps,
+  );
 }
 
 // Takes a step out of the map; whatever waited for it now waits for what it waited for.
@@ -84,26 +100,33 @@ function detach(steps: Step[], id: string): Step[] {
 }
 
 export function deleteStep(steps: Step[], id: string): Step[] {
-  return relinked(detach(steps, id));
+  return relinked(detach(steps, id), steps);
 }
 
-// Puts a step straight after another one, in front of everything that waited for that one.
-export function moveAfter(steps: Step[], id: string, afterId: string): Step[] {
-  if (id === afterId) return steps;
-  requireStep(steps, afterId);
-  const moved = requireStep(steps, id);
-  const rest = detach(steps, id).map((s) =>
-    s.dependsOn.includes(afterId) ? { ...s, dependsOn: s.dependsOn.map((d) => (d === afterId ? id : d)) } : s,
+// Two steps trade places: in the row, and in what they wait for and what waits for them.
+export function swapSteps(steps: Step[], id: string, withId: string): Step[] {
+  if (id === withId) return steps;
+  const first = requireStep(steps, id);
+  const second = requireStep(steps, withId);
+  const done = [first, second].find((s) => s.state === "done");
+  if (done) throw new ActionError(`"${done.title}" is done, so it stays where it is`);
+  const traded = (links: string[]) => links.map((d) => (d === id ? withId : d === withId ? id : d));
+  return relinked(
+    steps.map((s) => {
+      if (s.id === id) return { ...second, dependsOn: traded(first.dependsOn) };
+      if (s.id === withId) return { ...first, dependsOn: traded(second.dependsOn) };
+      return { ...s, dependsOn: traded(s.dependsOn) };
+    }),
+    steps,
   );
-  return relinked([...rest, { ...moved, dependsOn: [afterId] }]);
 }
 
 const change = (steps: Step[], id: string, changes: Partial<Step>) =>
   unlock(steps.map((s) => (s.id === id ? { ...s, ...changes } : s)));
 
+// Order is a guide: a step can be finished before the ones ahead of it.
 export function finishStep(steps: Step[], id: string, at: string): Step[] {
   const step = requireStep(steps, id);
-  if (step.state === "locked") throw new ActionError(`"${step.title}" is locked until the steps before it are done`);
   return step.state === "done" ? steps : change(steps, id, { state: "done", doneAt: at });
 }
 
@@ -124,9 +147,6 @@ export function resumeStep(steps: Step[], id: string): Step[] {
 export function reopenStep(steps: Step[], id: string): Step[] {
   const step = requireStep(steps, id);
   if (step.state !== "done") return steps;
-  if (steps.some((s) => s.dependsOn.includes(id) && (s.state === "done" || s.state === "waiting"))) {
-    throw new ActionError(`Reopen the later step first; it was built on "${step.title}"`);
-  }
   return change(steps, id, { state: "ready", doneAt: undefined, note: undefined, waitingSince: undefined });
 }
 

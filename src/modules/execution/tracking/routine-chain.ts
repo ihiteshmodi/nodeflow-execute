@@ -1,20 +1,20 @@
-import { completeStep, startGraph, type Step } from "@/modules/execution/step-graph/step-graph";
 import type { RoutineNode } from "@/modules/state/app-state";
+import { unblockedIds } from "@/shared/graph/unblocked";
 
-// Chain steps are checked off per day. Replays today's checks so unlocks reflect today only.
-export function chainGraph(nodes: RoutineNode[], today: string): Step[] {
-  let graph = startGraph(nodes.map(({ id, title, dependsOn }) => ({ id, title, dependsOn })));
-  let pending = nodes.filter((n) => n.doneOn === today).map((n) => n.id);
-  let progressed = true;
-  while (pending.length > 0 && progressed) {
-    progressed = false;
-    for (const id of pending) {
-      if (graph.find((s) => s.id === id)?.state === "ready") {
-        graph = completeStep(graph, id, today);
-        progressed = true;
-      }
-    }
-    pending = pending.filter((id) => graph.find((s) => s.id === id)?.state !== "done");
-  }
-  return graph;
+export interface ChainStep {
+  id: string;
+  title: string;
+  dependsOn: string[];
+  state: "locked" | "ready" | "done";
+}
+
+// Ticks count for one day. "locked" only shows that something before it is not ticked yet.
+export function chainGraph(nodes: RoutineNode[], today: string): ChainStep[] {
+  const clear = unblockedIds(nodes, (n) => n.doneOn === today);
+  return nodes.map(({ id, title, dependsOn, doneOn }) => ({
+    id,
+    title,
+    dependsOn,
+    state: doneOn === today ? "done" : clear.has(id) ? "ready" : "locked",
+  }));
 }

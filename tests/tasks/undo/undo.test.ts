@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { historyShortcut } from "@/modules/dashboard/top-bar/history-shortcut";
 import { world } from "../../tasks/world";
 
 type World = ReturnType<typeof world>;
 
 const undo = (app: World) => app.act({ type: "undo" });
+const redo = (app: World) => app.act({ type: "redo" });
 const gate = () => {
   const app = world();
   app.given("Fix the gate", { steps: ["Video", "Buy latch"], ordered: true, picked: true });
@@ -14,7 +16,7 @@ describe("undo", () => {
   it("takes back a step marked done", () => {
     const app = gate();
     app.finishStep("Fix the gate", "Video");
-    expect(app.state.undo?.label).toBe('Marked "Video" done');
+    expect(app.state.undo.at(-1)?.label).toBe('Marked "Video" done');
 
     undo(app);
 
@@ -52,28 +54,67 @@ describe("undo", () => {
     expect(app.state.tasks).toEqual(before);
   });
 
-  it("takes back only the last change", () => {
+  it("goes back one change at a time", () => {
     const app = gate();
     app.finishStep("Fix the gate", "Video");
     app.finishStep("Fix the gate", "Buy latch");
 
     undo(app);
+    undo(app);
+
+    expect(app.states("Fix the gate")).toEqual({ Video: "ready", "Buy latch": "locked" });
+  });
+
+  it("keeps only the last 50 changes", () => {
+    const app = world();
+    for (let i = 1; i <= 51; i++) app.act({ type: "task.add", title: `Item ${i}`, category: "Home" });
+
+    for (let i = 0; i < 50; i++) undo(app);
+
+    expect(() => undo(app)).toThrow(/Nothing to undo/);
+    expect(app.state.tasks.map((t) => t.title)).toEqual(["Item 1"]);
+  });
+
+  it("redoes what was undone", () => {
+    const app = gate();
+    app.finishStep("Fix the gate", "Video");
+    undo(app);
+
+    redo(app);
 
     expect(app.states("Fix the gate")).toEqual({ Video: "done", "Buy latch": "ready" });
-    expect(app.state.undo).toBeNull();
+    undo(app);
+    expect(app.states("Fix the gate")).toEqual({ Video: "ready", "Buy latch": "locked" });
+  });
+
+  it("drops what could be redone after a new change", () => {
+    const app = gate();
+    app.finishStep("Fix the gate", "Video");
+    undo(app);
+
+    app.finishStep("Fix the gate", "Buy latch");
+
+    expect(() => redo(app)).toThrow(/Nothing to redo/);
   });
 
   it("offers nothing when nothing has been changed", () => {
     const app = world();
 
-    expect(app.state.undo ?? null).toBeNull();
+    expect([app.state.undo, app.state.redo]).toEqual([[], []]);
     expect(() => undo(app)).toThrow(/Nothing to undo/);
+    expect(() => redo(app)).toThrow(/Nothing to redo/);
   });
 
   it.each([
     ["waiting", (app: World) => app.act({ type: "step.wait", taskId: app.task("Fix the gate").id, stepId: app.step("Fix the gate", "Video").id })],
     ["put back", (app: World) => app.act({ type: "task.putBack", taskId: app.task("Fix the gate").id })],
     ["delete", (app: World) => app.act({ type: "task.delete", taskId: app.task("Fix the gate").id })],
+    ["a star", (app: World) => app.act({ type: "task.star", taskId: app.task("Fix the gate").id, starred: true })],
+    [
+      "a swap",
+      (app: World) =>
+        app.act({ type: "step.swap", taskId: app.task("Fix the gate").id, stepId: app.step("Fix the gate", "Video").id, withId: app.step("Fix the gate", "Buy latch").id }),
+    ],
   ])("covers %s", (_, change) => {
     const app = gate();
     const before = app.state.tasks;
@@ -84,12 +125,15 @@ describe("undo", () => {
     expect(app.state.tasks).toEqual(before);
   });
 
-  it("stops offering after a change that cannot be undone", () => {
+  it("leaves Settings alone", () => {
     const app = gate();
     app.finishStep("Fix the gate", "Video");
-    app.act({ type: "task.star", taskId: app.task("Fix the gate").id, starred: true });
+    app.act({ type: "settings.update", settings: { ...app.state.settings, resetHour: 4 } });
 
-    expect(app.state.undo).toBeNull();
+    undo(app);
+
+    expect(app.states("Fix the gate").Video).toBe("ready");
+    expect(app.state.settings.resetHour).toBe(4);
   });
 
   it.each([
@@ -119,7 +163,7 @@ describe("undo", () => {
     const before = app.state.tasks;
 
     change(app);
-    expect(app.state.undo?.label).toBe(label);
+    expect(app.state.undo.at(-1)?.label).toBe(label);
     undo(app);
 
     expect(app.state.tasks).toEqual(before);
@@ -135,5 +179,32 @@ describe("undo", () => {
     undo(app);
 
     expect(app.state.routines).toEqual([routine]);
+  });
+
+  it.each([
+    ["renamed", (app: World, routineId: string) => app.act({ type: "routine.update", routineId, kind: "chain", title: "Face", cadence: { kind: "every_day" }, steps: [{ title: "Serum", dependsOn: [] }] })],
+    ["rescheduled", (app: World, routineId: string) => app.act({ type: "routine.setCadence", routineId, cadence: { kind: "weekdays", days: [1] } })],
+    ["deleted", (app: World, routineId: string) => app.act({ type: "routine.delete", routineId })],
+  ])("brings back a routine that was %s", (_, change) => {
+    const app = world();
+    app.act({ type: "routine.create", kind: "chain", title: "Skin", cadence: { kind: "every_day" }, steps: [{ title: "Serum", dependsOn: [] }] });
+    const before = app.state.routines;
+
+    change(app, before[0].id);
+    undo(app);
+
+    expect(app.state.routines).toEqual(before);
+  });
+
+  it.each([
+    [{ key: "z", metaKey: true }, "undo"],
+    [{ key: "z", ctrlKey: true }, "undo"],
+    [{ key: "z", metaKey: true, shiftKey: true }, "redo"],
+    [{ key: "Z", ctrlKey: true, shiftKey: true }, "redo"],
+    [{ key: "y", ctrlKey: true }, "redo"],
+    [{ key: "z" }, null],
+    [{ key: "z", metaKey: true, typing: true }, null],
+  ])("reads the shortcut %j as %s", (press, meaning) => {
+    expect(historyShortcut({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, typing: false, ...press })).toBe(meaning);
   });
 });

@@ -25,28 +25,28 @@ describe("routine actions", () => {
     return state;
   };
 
-  it("unlocks the second chained step only after the first is checked today", () => {
+  it("lets a later step of a chain be ticked first", () => {
     let state = chainRoutine();
     const routine = state.routines[0];
     if (routine.kind !== "chain") throw new Error("expected a chain routine");
     const [serum, moist] = routine.nodes;
 
-    expect(() => applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: moist.id }, ctx())).toThrow(/locked/);
+    state = applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: moist.id }, ctx());
+    expect(state.routines[0]).toMatchObject({ nodes: [{ doneOn: null }, { doneOn: TODAY }] });
 
     state = applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: serum.id }, ctx());
-    state = applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: moist.id }, ctx());
     expect(state.routines[0]).toMatchObject({ nodes: [{ doneOn: TODAY }, { doneOn: TODAY }] });
   });
 
-  it("resets chained steps the next day", () => {
+  it("resets ticks the next day", () => {
     let state = chainRoutine();
     const routine = state.routines[0];
     if (routine.kind !== "chain") throw new Error("expected a chain routine");
     state = applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: routine.nodes[0].id }, ctx());
 
-    expect(() =>
-      applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: routine.nodes[1].id }, ctx("2026-12-23")),
-    ).toThrow(/locked/);
+    state = applyAction(state, { type: "routine.checkNode", routineId: routine.id, nodeId: routine.nodes[0].id }, ctx("2026-12-23"));
+
+    expect(state.routines[0]).toMatchObject({ nodes: [{ doneOn: "2026-12-23" }, { doneOn: null }] });
   });
 
   it("rejects checking a routine on a day it is not due", () => {

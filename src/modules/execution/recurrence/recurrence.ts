@@ -2,6 +2,7 @@ export type Recurrence =
   | { kind: "once"; date: string } // YYYY-MM-DD: Today, Tomorrow, or a picked date
   | { kind: "every_day" }
   | { kind: "every_other_day"; anchor: string }
+  | { kind: "every_n_days"; days: number; anchor: string }
   // days: 0 = Sunday ... 6 = Saturday. One day = weekly; [1..5] = weekdays; [0,6] = weekends.
   | { kind: "weekdays"; days: number[] }
   | { kind: "monthly"; dayOfMonth: number };
@@ -26,6 +27,10 @@ export function isDueOn(rule: Recurrence, date: string): boolean {
     case "every_other_day": {
       const diff = daysBetween(rule.anchor, date);
       return diff >= 0 && diff % 2 === 0;
+    }
+    case "every_n_days": {
+      const diff = daysBetween(rule.anchor, date);
+      return diff >= 0 && diff % rule.days === 0;
     }
     case "weekdays":
       return rule.days.includes(weekdayOf(date));
