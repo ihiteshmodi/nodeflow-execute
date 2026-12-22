@@ -299,6 +299,27 @@ describe("the other functions", () => {
     expect(await stepState("Gate latch", "Buy latch")).toBe("ready");
   });
 
+  it("blocks a step with a reason, lists it and unblocks it", async () => {
+    await ok("block", { name: "Buy latch", reason: "Shop is closed" });
+    expect((await task("Gate latch")).steps.find((s) => s.title === "Buy latch")).toMatchObject({ state: "blocked", note: "Shop is closed" });
+    expect((await ok("list_tasks", { show: "blocked" })).data).toMatchObject({ tasks: [{ name: "Gate latch", held: "blocked" }] });
+    expect((await ok("get_task", { name: "Gate latch" })).data).toMatchObject({
+      steps: expect.arrayContaining([expect.objectContaining({ name: "Buy latch", blocked_reason: "Shop is closed" })]),
+    });
+
+    await ok("resume", { name: "Buy latch" });
+    expect(await stepState("Gate latch", "Buy latch")).toBe("ready");
+  });
+
+  it.each(["wait", "block"])("can %s a loose step that is only in the backlog", async (name) => {
+    await ok(name, { name: "Paint shed" });
+    expect((await ok("list_tasks", { show: name === "wait" ? "waiting" : "blocked" })).data).toMatchObject({ tasks: [{ name: "Paint shed" }] });
+
+    await ok("resume", { name: "Paint shed" });
+    expect((await task("Paint shed")).waiting).toBeNull();
+    expect((await task("Paint shed")).blocked).toBeUndefined();
+  });
+
   it("finishes and reopens a picked-up one-step task by its name", async () => {
     await ok("pick_up", { items: ["Fix fence"] });
 

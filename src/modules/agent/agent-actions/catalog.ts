@@ -3,6 +3,7 @@ import { isDueOn, type Recurrence } from "@/modules/execution/recurrence/recurre
 import type { Change } from "@/modules/state/actions";
 import type { AppState } from "@/modules/state/app-state";
 import type { StateView } from "@/modules/state/state-service";
+import { looseStatus, projectStatus } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatRule, type RepeatOption } from "@/modules/tasks/backlog/repeat-options";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
@@ -85,6 +86,17 @@ function onStep(item: Item) {
   throw new ActionError(`Name the step of "${item.task.title}": ${quoted(item.task.steps.map((s) => s.title))}`);
 }
 
+// Waiting and blocked also apply to a loose step, which has no step of its own.
+const holdable = (item: Item) => (isLoose(item.task) ? { taskId: item.task.id, stepId: null } : onStep(item));
+
+function hold(status: "waiting" | "blocked", input: string, said: string) {
+  return ({ state }: StateView, args: Args, apply: Apply) => {
+    const item = findItem(state, str(args, "name"), optional(args, "task"));
+    apply({ type: "tasks.setStatus", ...holdable(item), status, note: optional(args, input) });
+    return `"${titleOf(item)}" is ${said}`;
+  };
+}
+
 function wholeTask({ task, step }: Item) {
   if (step) throw new ActionError(`"${step.title}" is a step of "${task.title}". Use the task's name here.`);
   return task;
@@ -127,20 +139,28 @@ function repeatFrom(option: string | undefined, date: string | null, today: stri
   return repeatRule(option as RepeatOption, { days: [weekdayOf(day)], monthDay: Number(day.slice(8)) }, today);
 }
 
-function summary(task: Task) {
+// Whether something holds it up: a loose step itself, or any step of a task.
+function held(task: Task, tasks: Task[]) {
+  const status = isLoose(task) ? looseStatus(task) : projectStatus(task, tasks);
+  return status === "waiting" || status === "blocked" ? status : null;
+}
+
+function summary(task: Task, tasks: Task[]) {
   const done = task.steps.filter((s) => s.state === "done").length;
+  const holding = held(task, tasks);
   return {
     name: task.title,
     kind: isLoose(task) || namesake(task) ? "loose step" : "task",
     category: task.category,
     status: taskStatus(task),
+    ...(holding && { held: holding }),
     ...(task.steps.length > 1 && { steps: `${done} of ${task.steps.length} done` }),
     ...(task.starred && { starred: true }),
     ...(task.scheduledFor && { date: task.scheduledFor }),
   };
 }
 
-const STATUSES = ["open", "backlog", "doing", "waiting", "done", "all"] as const;
+const STATUSES = ["open", "backlog", "doing", "waiting", "blocked", "done", "all"] as const;
 
 function listTasks({ state }: StateView, args: Args) {
   const show = optional(args, "show") ?? "open";
@@ -152,11 +172,12 @@ function listTasks({ state }: StateView, args: Args) {
     .map((name) => ({ name, count: open.filter((t) => t.category === name).length }));
   const tasks = state.tasks.filter((t) => {
     const status = taskStatus(t);
-    if (show === "open" ? status === "done" : show !== "all" && status !== show) return false;
+    const matches = status === show || held(t, state.tasks) === show;
+    if (show === "open" ? status === "done" : show !== "all" && !matches) return false;
     if (category && t.category.toLowerCase() !== category) return false;
     return [t.title, ...t.steps.map((s) => s.title)].some((title) => title.toLowerCase().includes(search));
   });
-  return { message: `${tasks.length} found`, data: { categories, tasks: tasks.map(summary) } };
+  return { message: `${tasks.length} found`, data: { categories, tasks: tasks.map((t) => summary(t, state.tasks)) } };
 }
 
 function getTask({ state }: StateView, args: Args) {
@@ -165,7 +186,7 @@ function getTask({ state }: StateView, args: Args) {
   return {
     message: task.title,
     data: {
-      ...summary(task),
+      ...summary(task, state.tasks),
       details: task.details,
       links: task.links,
       repeats: task.repeat?.kind,
@@ -173,7 +194,7 @@ function getTask({ state }: StateView, args: Args) {
         name: s.title,
         state: s.state,
         after: s.dependsOn.map(title),
-        ...(s.note && { waiting_for: s.note }),
+        ...(s.note && (s.state === "blocked" ? { blocked_reason: s.note } : { waiting_for: s.note })),
         ...(s.details && { details: s.details }),
       })),
     },
@@ -343,7 +364,7 @@ export const FUNCTIONS: AgentFunction[] = [
       const named = optional(args, "after");
       const previous = named ? findStepOf(task, named) : null;
       // Steps that were waiting for `previous` now wait for the new one.
-      const followers = task.steps.filter((s) => previous && s.dependsOn.includes(previous.id) && ["ready", "locked"].includes(s.state));
+      const followers = task.steps.filter((s) => previous && s.dependsOn.includes(previous.id) && ["ready", "locked", "blocked"].includes(s.state));
       apply({
         type: "step.add",
         taskId: task.id,
@@ -486,25 +507,30 @@ export const FUNCTIONS: AgentFunction[] = [
   },
   {
     name: "wait",
-    description: "Mark a step on the dashboard as waiting for someone or something.",
+    description: "Mark a step as waiting for an agent or a person who is working on it.",
     parameters: inputs({ name: text("The step."), note: text("What it is waiting for."), task: IN_TASK }, ["name"]),
     example: { name: "Buy latch", note: "delivery" },
     kind: "change",
-    run: ({ state }, args, apply) => {
-      const item = findItem(state, str(args, "name"), optional(args, "task"));
-      apply({ type: "step.wait", ...onStep(item), note: optional(args, "note") });
-      return `"${titleOf(item)}" is waiting`;
-    },
+    run: hold("waiting", "note", "waiting"),
+  },
+  {
+    name: "block",
+    description: "Mark a step as blocked: something got in the way and it cannot move now.",
+    parameters: inputs({ name: text("The step."), reason: text("Why it cannot move."), task: IN_TASK }, ["name"]),
+    example: { name: "Buy latch", reason: "Shop is closed until Monday" },
+    kind: "change",
+    run: hold("blocked", "reason", "blocked"),
   },
   {
     name: "resume",
-    description: "Stop a step waiting, so it can be worked on again.",
+    description: "Stop a step waiting or being blocked, so it can be worked on again.",
     parameters: inputs({ name: text("The step."), task: IN_TASK }, ["name"]),
     example: { name: "Buy latch" },
     kind: "change",
     run: ({ state }, args, apply) => {
       const item = findItem(state, str(args, "name"), optional(args, "task"));
-      apply({ type: "step.resume", ...onStep(item) });
+      if (isLoose(item.task) && item.task.doneOn) throw new ActionError(`"${item.task.title}" is finished; use reopen`);
+      apply(isLoose(item.task) ? { type: "tasks.setStatus", ...holdable(item), status: "open" } : { type: "step.resume", ...onStep(item) });
       return `Resumed "${titleOf(item)}"`;
     },
   },
