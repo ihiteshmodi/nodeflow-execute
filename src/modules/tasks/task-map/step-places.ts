@@ -6,7 +6,8 @@ const ARROW_JUMP = 2;
 // A task box always shows the same number of places; the unused ones are empty.
 export const boxSlots = <T>(places: T[]): (T | null)[] => Array.from({ length: VISIBLE_PLACES }, (_, i) => places[i] ?? null);
 
-// A step's place is how many steps must happen before it; side-by-side steps share a place.
+// Steps with nothing before them get a place each, so a task with no order reads as a row.
+// Later steps share a place with the others just as far from the start.
 export function placesOf(steps: Step[]): Step[][] {
   const byId = new Map(steps.map((s) => [s.id, s]));
   const depths = new Map<string, number>();
@@ -18,19 +19,22 @@ export function placesOf(steps: Step[]): Step[][] {
     return value;
   };
 
-  const places: Step[][] = [];
-  for (const step of steps) (places[depth(step)] ??= []).push(step);
-  return places;
+  // A start that something follows goes last, next to what comes after it.
+  const followed = new Set(steps.flatMap((s) => s.dependsOn));
+  const starts = steps.filter((s) => !s.dependsOn.length).sort((a, b) => Number(followed.has(a.id)) - Number(followed.has(b.id)));
+  const later: Step[][] = [];
+  for (const step of steps) if (step.dependsOn.length) (later[depth(step) - 1] ??= []).push(step);
+  return [...starts.map((step) => [step]), ...later];
 }
 
-// Where a step added between two places goes. Null when the later place is already under way.
+// Where a step added between two places goes. Null when they are not linked, or the later one is under way.
 export function between(
   left: { stepId: string | null }[],
   right: { stepId: string | null; state: StepState; dependsOn: string[] }[],
 ) {
   const leftIds = new Set(left.map((n) => n.stepId));
   const followers = right.filter((n) => n.dependsOn.some((d) => leftIds.has(d)));
-  if (followers.some((n) => n.state === "done" || n.state === "waiting")) return null;
+  if (!followers.length || followers.some((n) => n.state === "done" || n.state === "waiting")) return null;
   return {
     after: [...new Set(followers.flatMap((n) => n.dependsOn.filter((d) => leftIds.has(d))))],
     before: followers.map((n) => n.stepId!),

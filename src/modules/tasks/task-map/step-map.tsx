@@ -42,14 +42,15 @@ export function StepMap({ box }: { box: TaskBoxView }) {
         <ol className="flex min-w-0 flex-wrap items-start gap-y-2">
           {slots.map((place, index) => {
             const previous = slots[index - 1];
-            const spot = previous && place ? between(previous, place) : null;
+            const linked = previous && place ? place.some((n) => n.dependsOn.some((d) => previous.some((p) => p.stepId === d))) : false;
+            const spot = linked ? between(previous!, place!) : null;
             return (
               <li key={view.start + index} className="flex items-start">
                 {index > 0 && (
                   <div className="relative flex h-32 w-5 shrink-0 items-center justify-center">
-                    {previous && place && (
+                    {linked && (
                       <span
-                        className={`absolute top-1/2 w-full border-t-2 ${previous.every((n) => n.state === "done") ? "border-done" : "border-dashed border-line"}`}
+                        className={`absolute top-1/2 w-full border-t-2 ${previous!.every((n) => n.state === "done") ? "border-done" : "border-dashed border-line"}`}
                       />
                     )}
                     {spot && (

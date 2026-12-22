@@ -142,6 +142,33 @@ describe("step map window", () => {
     expect(onScreen(app).titles).toEqual(["A", "B+C"]);
   });
 
+  it("gives steps with no order a place each, four at a time, with nothing to add between them", () => {
+    const app = world();
+    app.given("Trip", { steps: LETTERS, picked: true });
+    const [first, second] = dashboard(app).boxes[0].places;
+
+    expect(onScreen(app).titles).toEqual(["A", "B", "C", "D"]);
+    expect(onScreen(app, onScreen(app).next).titles).toEqual(["C", "D", "E", "F"]);
+    expect(between(first, second)).toBeNull();
+  });
+
+  it("keeps the row when one step is added after all the unordered ones", () => {
+    const app = world();
+    app.given("Trip", { steps: ["A", "B", "C"], picked: true });
+    const { id, lastSteps } = dashboard(app).boxes[0];
+    app.act({ type: "step.add", taskId: id, title: "D", after: lastSteps, before: [] });
+
+    expect(onScreen(app).titles).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("puts the start of an ordered run next to the step that follows it", () => {
+    const app = world();
+    app.given("Trip", { steps: ["A", "B", "C"], picked: true });
+    app.connect("Trip", "A", "B");
+
+    expect(onScreen(app).titles).toEqual(["C", "A", "B"]);
+  });
+
   it("shows a finished step and the next one as work moves on", () => {
     const app = world();
     app.given("Fix the gate", { steps: ["Video", "Buy latch"], ordered: true, picked: true });

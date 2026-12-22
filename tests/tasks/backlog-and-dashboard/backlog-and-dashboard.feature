@@ -71,6 +71,11 @@ Feature: Backlog and dashboard
     Given "A" is done and "B" and "C" both come after "A"
     Then "B" and "C" are stacked in the same place
 
+  Scenario: Steps with no order are shown in a row
+    Given a task with the steps "A" to "H" in no order
+    Then its box shows "A" to "D" side by side with no lines between them
+    And the arrows show the rest
+
   Scenario: A one-step task
     Given "Call the bank" is picked up
     When its step is finished
