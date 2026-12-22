@@ -3,3 +3,16 @@
 
 # Local agent skills (not synced to GitHub)
 /.agents
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+
+# Local data: the Obsidian vault (personal logs) and app state
+vault/
+data/
+*.tsbuildinfo
+
+# Local environment secrets
+.env*.local
