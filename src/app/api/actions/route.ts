@@ -1,7 +1,11 @@
 import { ActionError, type Action } from "@/modules/state/actions";
 import { stateService } from "@/shared/composition/state";
+import { refuseNonJson } from "@/shared/http/require-json";
 
 export async function POST(request: Request): Promise<Response> {
+  const refused = refuseNonJson(request);
+  if (refused) return refused;
+
   let body: unknown;
   try {
     body = await request.json();

@@ -6,10 +6,9 @@ import { createHttpGateway } from "@/shared/client/app-gateway";
 import { createAppStore } from "@/shared/client/app-store";
 import { createObservable } from "@/shared/client/observable";
 import { createUiStore } from "@/shared/client/ui-store";
-import { localDate } from "@/shared/calendar/calendar-day";
+import { routineDate } from "@/shared/calendar/calendar-day";
 
 const TIMER_KEY = "nodeflow.timer";
-const DURATIONS = { focus: 25, break: 5, quick: 2 };
 
 function localTimerStorage(): TimerStorage {
   return {
@@ -34,20 +33,24 @@ export function createBrowserApp() {
   const ui = createUiStore();
   const chime = createChime();
   const clock = createObservable(0); // 0 until started, so nothing time-based renders on the server
-  const today = () => localDate(new Date());
+  const routineDay = () => routineDate(new Date(), app.store.get().state.settings.resetHour);
 
   const timer = createPomodoroTimer({
     now: () => Date.now(),
     logSession: gateway.logSession,
     chime: chime.play,
     storage: localTimerStorage(),
-    durations: () => DURATIONS,
-    resolveTarget: (chosen) => resolveTarget(app.store.get().state, today(), chosen),
+    durations: () => app.store.get().state.settings.durations,
+    resolveTarget: (chosen) => resolveTarget(app.store.get().state, routineDay(), chosen),
   });
 
   function start() {
     clock.set(Date.now());
     timer.restore();
+    // Until the saved settings arrive the default lengths apply.
+    const unsubscribe = app.store.subscribe(() => {
+      if (app.store.get().status === "ready") timer.refreshDurations();
+    });
     void app.load();
     const tick = window.setInterval(() => void timer.tick(), 250);
     const minute = window.setInterval(() => clock.set(Date.now()), 30_000);
@@ -57,6 +60,7 @@ export function createBrowserApp() {
     };
     window.addEventListener("focus", refresh);
     return () => {
+      unsubscribe();
       window.clearInterval(tick);
       window.clearInterval(minute);
       window.removeEventListener("focus", refresh);

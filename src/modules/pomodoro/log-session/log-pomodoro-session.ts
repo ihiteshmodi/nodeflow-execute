@@ -1,4 +1,5 @@
 import { appendPomodoroEntry } from "./obsidian-pomodoro-log";
+import { MAX_PLANNED_MINUTES } from "./session-limits";
 
 export const ITEM_TYPES = ["pipeline", "routine_chain", "routine_stages", "quick_task"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -9,8 +10,6 @@ const CATEGORY_BY_ITEM_TYPE: Record<Exclude<ItemType, "pipeline">, string> = {
   routine_stages: "Routine",
   quick_task: "Quick Task",
 };
-
-const MAX_PLANNED_MINUTES = 90;
 
 export class InvalidSessionError extends Error {}
 

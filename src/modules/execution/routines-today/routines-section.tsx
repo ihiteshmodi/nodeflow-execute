@@ -6,8 +6,8 @@ import { CADENCE_LABELS, cadenceFor, presentRoutines, type CadenceKey, type Rout
 
 export function RoutinesSection() {
   const { ui } = useApp();
-  const { state, today } = useAppView();
-  const view = presentRoutines(state, today);
+  const { state, routineDay } = useAppView();
+  const view = presentRoutines(state, routineDay);
 
   return (
     <section aria-label="Today's Routines" className="space-y-2">
@@ -38,7 +38,7 @@ export function RoutinesSection() {
   );
 }
 
-function CadencePill({ routine }: { routine: RoutineView }) {
+export function CadencePill({ routine }: { routine: Pick<RoutineView, "id" | "title" | "cadence"> }) {
   const { app } = useApp();
   const { today } = useAppView();
   const keys: CadenceKey[] = ["daily", "alternate", "mwf", ...(routine.cadence === "custom" ? (["custom"] as const) : [])];

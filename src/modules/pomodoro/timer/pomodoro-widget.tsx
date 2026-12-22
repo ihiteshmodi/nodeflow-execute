@@ -10,11 +10,11 @@ import { readyTargets, resolveTarget } from "./targets";
 export function PomodoroWidget() {
   const { timer: controller, chime } = useApp();
   const { timer, now } = useStore(controller.store);
-  const { state, ready, today } = useAppView();
+  const { state, ready, routineDay } = useAppView();
   const [picking, setPicking] = useState(false);
-  const fallback = ready ? resolveTarget(state, today, timer.target) : timer.target;
+  const fallback = ready ? resolveTarget(state, routineDay, timer.target) : timer.target;
   const view = presentPomodoro(timer, now, fallback);
-  const targets = ready ? readyTargets(state, today) : [];
+  const targets = ready ? readyTargets(state, routineDay) : [];
 
   function toggle() {
     chime.prime();

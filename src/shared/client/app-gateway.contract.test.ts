@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -59,11 +59,34 @@ describe("http", () => {
   });
 
   gatewayContract("http", async () => {
-    const routes: Record<string, (request: Request) => Promise<Response>> = {
-      "/api/state": (await import("@/app/api/state/route")).GET,
-      "/api/actions": (await import("@/app/api/actions/route")).POST,
-      "/api/pomodoro/sessions": (await import("@/app/api/pomodoro/sessions/route")).POST,
-    };
+    const routes = await appRoutes();
     return createHttpGateway((input, init) => routes[String(input)](new Request(`http://app${input}`, init)));
   });
+
+  // A page on another site can post plain text to a local server without asking; it cannot post JSON.
+  it.each(["/api/actions", "/api/pomodoro/sessions"])("refuses a plain-text write to %s", async (url) => {
+    const routes = await appRoutes();
+    const response = await routes[url](new Request(`http://app${url}`, { method: "POST", body: '{"type":"quick.sweepAll"}' }));
+
+    expect(response.status).toBe(415);
+  });
+
+  it("writes the Pomodoro log into the vault folder chosen in settings", async () => {
+    const routes = await appRoutes();
+    const gateway = createHttpGateway((input, init) => routes[String(input)](new Request(`http://app${input}`, init)));
+    const { settings } = await gateway.loadState();
+    await gateway.act({ type: "settings.update", settings: { ...settings, vaultPath: "my-notes" } });
+
+    await gateway.logSession(session);
+
+    expect(await readFile(path.join(dir, "my-notes", "pomodoro-log.md"), "utf-8")).toContain('"Quick task" — Quick Task');
+  });
 });
+
+async function appRoutes(): Promise<Record<string, (request: Request) => Promise<Response>>> {
+  return {
+    "/api/state": (await import("@/app/api/state/route")).GET,
+    "/api/actions": (await import("@/app/api/actions/route")).POST,
+    "/api/pomodoro/sessions": (await import("@/app/api/pomodoro/sessions/route")).POST,
+  };
+}

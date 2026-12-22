@@ -1,4 +1,4 @@
-import { localDate } from "@/shared/calendar/calendar-day";
+import { localDate, routineDate } from "@/shared/calendar/calendar-day";
 import { applyAction, type Action } from "./actions";
 import type { AppState } from "./app-state";
 import type { StateRepository } from "./fs-state-repository";
@@ -30,8 +30,10 @@ export function createStateService({ repo, now, newId }: StateServiceDeps): Stat
     act: (action) =>
       serial(async () => {
         const at = now();
-        const next = applyAction(await repo.load(), action, {
+        const state = await repo.load();
+        const next = applyAction(state, action, {
           today: localDate(at),
+          routineDay: routineDate(at, state.settings.resetHour),
           now: at.toISOString(),
           newId,
         });

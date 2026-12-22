@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { localDate } from "@/shared/calendar/calendar-day";
+import { localDate, routineDate } from "@/shared/calendar/calendar-day";
 import type { Observable } from "@/shared/client/observable";
 import { createBrowserApp, type BrowserApp } from "./browser-app";
 
@@ -29,5 +29,12 @@ export function useAppView() {
   const snapshot = useStore(app.store);
   const now = useStore(clock);
   const ready = snapshot.status === "ready" && now > 0;
-  return { ...snapshot, ready, now, today: ready ? localDate(new Date(now)) : "" };
+  const { resetHour } = snapshot.state.settings;
+  return {
+    ...snapshot,
+    ready,
+    now,
+    today: ready ? localDate(new Date(now)) : "",
+    routineDay: ready ? routineDate(new Date(now), resetHour) : "",
+  };
 }

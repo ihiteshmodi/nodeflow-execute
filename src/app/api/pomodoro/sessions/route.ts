@@ -1,10 +1,14 @@
-import { PRODUCTIVITY_DIR } from "@/shared/config/env";
+import { vaultDir } from "@/shared/composition/state";
+import { refuseNonJson } from "@/shared/http/require-json";
 import {
   InvalidSessionError,
   logPomodoroSession,
 } from "@/modules/pomodoro/log-session/log-pomodoro-session";
 
 export async function POST(request: Request): Promise<Response> {
+  const refused = refuseNonJson(request);
+  if (refused) return refused;
+
   let body: unknown;
   try {
     body = await request.json();
@@ -13,7 +17,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const result = await logPomodoroSession(body, PRODUCTIVITY_DIR);
+    const result = await logPomodoroSession(body, await vaultDir());
     return Response.json({ logged: true, ...result }, { status: 201 });
   } catch (error) {
     if (error instanceof InvalidSessionError) {

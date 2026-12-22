@@ -17,7 +17,18 @@ export function createFsStateRepository(file: string): StateRepository {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyState();
         throw error;
       }
-      return JSON.parse(raw) as AppState;
+      const saved = JSON.parse(raw) as Partial<AppState>;
+      // Files written by earlier versions lack newer fields.
+      const empty = emptyState();
+      return {
+        ...empty,
+        ...saved,
+        settings: {
+          ...empty.settings,
+          ...saved.settings,
+          durations: { ...empty.settings.durations, ...saved.settings?.durations },
+        },
+      };
     },
     async save(state) {
       await mkdir(path.dirname(file), { recursive: true });

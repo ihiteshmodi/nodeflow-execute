@@ -31,3 +31,8 @@ export function localDate(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+// Routines can roll over later than midnight, so a late night still counts as the day it started.
+export function routineDate(date: Date, resetHour: number): string {
+  return localDate(new Date(date.getTime() - resetHour * 60 * 60 * 1000));
+}

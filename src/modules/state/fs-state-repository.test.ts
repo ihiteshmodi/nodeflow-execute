@@ -35,6 +35,19 @@ describe("fs state repository", () => {
     expect(JSON.parse(await readFile(file, "utf-8"))).toEqual(state);
   });
 
+  it("fills in settings for a state file saved before they existed", async () => {
+    const file = path.join(dir, "state.json");
+    await writeFile(file, JSON.stringify({ pipelines: [], routines: [], quickTasks: [], frogSlots: { primaryId: null, secondaryIds: [] } }), "utf-8");
+
+    const loaded = await createFsStateRepository(file).load();
+
+    expect(loaded.settings).toEqual({
+      resetHour: 0,
+      vaultPath: "vault/Productivity",
+      durations: { focus: 25, break: 5, quick: 2 },
+    });
+  });
+
   it("fails loudly when the file is not valid JSON", async () => {
     const file = path.join(dir, "state.json");
     await writeFile(file, "{not json", "utf-8");

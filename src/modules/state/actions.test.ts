@@ -360,6 +360,24 @@ describe("editing", () => {
   });
 });
 
+describe("settings", () => {
+  const settings = { resetHour: 4, vaultPath: "  vault/Work ", durations: { focus: 50, break: 10, quick: 3 } };
+
+  it("saves trimmed settings", () => {
+    const state = applyAction(emptyState(), { type: "settings.update", settings }, ctx());
+    expect(state.settings).toEqual({ ...settings, vaultPath: "vault/Work" });
+  });
+
+  it.each([
+    ["a reset hour past 23", { resetHour: 24 }],
+    ["an empty vault path", { vaultPath: " " }],
+    ["a session longer than 90 minutes", { durations: { focus: 91, break: 5, quick: 2 } }],
+    ["a zero minute timer", { durations: { focus: 25, break: 5, quick: 0 } }],
+  ])("rejects %s", (_, change) => {
+    expect(() => applyAction(emptyState(), { type: "settings.update", settings: { ...settings, ...change } }, ctx())).toThrow(ActionError);
+  });
+});
+
 describe("action validation", () => {
   it("rejects an unknown action type", () => {
     expect(() => applyAction(emptyState(), { type: "nope" } as never, ctx())).toThrow(/Unknown action/);

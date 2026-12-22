@@ -1,7 +1,6 @@
 import path from "node:path";
 
-// The Obsidian vault lives inside this repo, so Pomodoro logs stay with the app.
-export const PRODUCTIVITY_DIR = path.join(process.cwd(), "vault", "Productivity");
+export const APP_DIR = process.cwd();
 
-// App state (pipelines, routines, quick tasks, frog slots) is kept in a local JSON file.
-export const STATE_FILE = path.join(process.cwd(), "data", "state.json");
+// App state (pipelines, routines, quick tasks, frog slots, settings) is kept in a local JSON file.
+export const STATE_FILE = path.join(APP_DIR, "data", "state.json");

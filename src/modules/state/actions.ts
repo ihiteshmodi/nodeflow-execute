@@ -6,10 +6,12 @@ import { checkTask, parseQuickTaskInput, sweepAll } from "@/modules/execution/qu
 import { pipelineStatus } from "@/modules/execution/tracking/pipeline-status";
 import { chainGraph } from "@/modules/execution/tracking/routine-chain";
 import type { RoutineStage } from "@/modules/execution/tracking/routine-stages";
-import { type AppState, type Pipeline, type Routine } from "./app-state";
+import { MAX_PLANNED_MINUTES } from "@/modules/pomodoro/log-session/session-limits";
+import { type AppState, type Pipeline, type Routine, type Settings } from "./app-state";
 
 export interface ActionContext {
   today: string; // YYYY-MM-DD
+  routineDay?: string; // differs from today before the reset hour; defaults to today
   now: string; // ISO timestamp
   newId: () => string;
 }
@@ -46,7 +48,8 @@ export type Action =
   | { type: "quick.check"; quickTaskId: string }
   | { type: "quick.drop"; quickTaskId: string }
   | { type: "quick.promote"; quickTaskId: string }
-  | { type: "quick.sweepAll" };
+  | { type: "quick.sweepAll" }
+  | { type: "settings.update"; settings: Settings };
 
 function findQuickTask(state: AppState, id: string) {
   const task = state.quickTasks.find((t) => t.id === id);
@@ -301,13 +304,14 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
     }
 
     case "routine.checkNode": {
+      const day = ctx.routineDay ?? today;
       const routine = findRoutine(state, action.routineId, "chain");
-      if (!isDueOn(routine.cadence, today)) throw new ActionError(`Routine is not due today: ${routine.title}`);
+      if (!isDueOn(routine.cadence, day)) throw new ActionError(`Routine is not due today: ${routine.title}`);
       const node = routine.nodes.find((n) => n.id === action.nodeId);
       if (!node) throw new ActionError(`Unknown step: ${action.nodeId}`);
 
-      if (node.doneOn === today) {
-        const laterDone = routine.nodes.some((n) => n.dependsOn.includes(node.id) && n.doneOn === today);
+      if (node.doneOn === day) {
+        const laterDone = routine.nodes.some((n) => n.dependsOn.includes(node.id) && n.doneOn === day);
         if (laterDone) throw new ActionError(`Uncheck the later steps of ${routine.title} first`);
         return replaceRoutine(state, {
           ...routine,
@@ -315,19 +319,20 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
         });
       }
 
-      const step = chainGraph(routine.nodes, today).find((s) => s.id === node.id);
+      const step = chainGraph(routine.nodes, day).find((s) => s.id === node.id);
       if (step?.state !== "ready") throw new ActionError(`Step is locked: ${node.title}`);
       return replaceRoutine(state, {
         ...routine,
-        nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: today } : n)),
+        nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: day } : n)),
       });
     }
 
     case "routine.checkStage": {
+      const day = ctx.routineDay ?? today;
       const routine = findRoutine(state, action.routineId, "stages");
       const stage = routine.stages.find((s) => s.id === action.stageId);
       if (!stage) throw new ActionError(`Unknown stage: ${action.stageId}`);
-      const checkedOn = stage.checkedOn === today ? null : today;
+      const checkedOn = stage.checkedOn === day ? null : day;
       return replaceRoutine(state, {
         ...routine,
         stages: routine.stages.map((s) => (s.id === stage.id ? { ...s, checkedOn } : s)),
@@ -379,6 +384,20 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
 
     case "quick.sweepAll":
       return { ...state, quickTasks: sweepAll(state.quickTasks, today) };
+
+    case "settings.update": {
+      const { resetHour, durations } = action.settings;
+      const vaultPath = action.settings.vaultPath?.trim();
+      const whole = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
+      if (!whole(resetHour, 0, 23)) throw new ActionError("The reset hour must be from 0 to 23");
+      if (!vaultPath) throw new ActionError("The vault path cannot be empty");
+      if (![durations?.focus, durations?.break, durations?.quick].every((m) => whole(m, 1, MAX_PLANNED_MINUTES))) {
+        throw new ActionError(`Timer lengths must be whole minutes from 1 to ${MAX_PLANNED_MINUTES}`);
+      }
+      const { focus, quick } = durations;
+      const settings = { resetHour, vaultPath, durations: { focus, break: durations.break, quick } };
+      return { ...state, settings };
+    }
 
     default:
       throw new ActionError(`Unknown action: ${(action as { type: string }).type}`);
