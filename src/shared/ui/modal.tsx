@@ -25,7 +25,8 @@ export function Modal({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close.current();
+    // A box inside that uses Escape itself marks the key as taken.
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && !event.defaultPrevented && close.current();
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
@@ -45,7 +46,7 @@ export function Modal({
         aria-label={label}
         tabIndex={-1}
         className={`w-full overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-surface p-5 outline-none ${
-          expanded ? "h-full max-w-none" : wide ? "max-h-[88vh] max-w-[960px]" : "max-h-full max-w-lg"
+          expanded ? "h-full max-w-none" : wide ? "h-[92vh] max-w-[60rem]" : "max-h-full max-w-lg"
         }`}
       >
         {children}

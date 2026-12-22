@@ -103,6 +103,7 @@ function box(task: Task, state: AppState, today: string, now: number): TaskBox {
     starred: task.starred,
     done: task.steps.filter((s) => s.state === "done").length,
     total: task.steps.length,
+    comments: task.comments?.length ?? 0,
     waiting: count("waiting"),
     blocked: count("blocked"),
     untouched: days >= STALE_AFTER_DAYS ? days : null,
@@ -122,6 +123,7 @@ interface TaskBox {
   starred: boolean;
   done: number;
   total: number;
+  comments: number; // on the task itself
   waiting: number;
   blocked: number;
   untouched: number | null;

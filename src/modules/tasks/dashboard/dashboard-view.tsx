@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Star, Undo2 } from "lucide-react";
+import { MessageSquare, Plus, Star, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { RoutinesSection } from "@/modules/execution/routines-today/routines-section";
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
@@ -20,7 +20,7 @@ export function DashboardView() {
   const [arranging, setArranging] = useState(false);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
       <section aria-label="Tasks in progress" className="space-y-4">
         <div className="flex items-center gap-2">
           <h1 className="flex-1 text-lg font-semibold">In progress</h1>
@@ -123,6 +123,12 @@ function TaskBox({ box }: { box: TaskBoxView }) {
         {box.total > 1 && (
           <span className="text-xs text-muted tabular-nums">
             {box.done} of {box.total} done
+          </span>
+        )}
+        {box.comments > 0 && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted" title={`${box.comments} ${box.comments === 1 ? "comment" : "comments"} on this task`}>
+            <MessageSquare size={12} />
+            {box.comments}
           </span>
         )}
         {box.blocked > 0 && <span className="pill border-alert/60 text-alert">⛔ {box.blocked} blocked</span>}

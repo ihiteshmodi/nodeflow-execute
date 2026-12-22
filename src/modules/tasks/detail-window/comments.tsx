@@ -118,7 +118,7 @@ function Entry({ comment, taskId }: { comment: Comment; taskId: string }) {
             onKeyDown={(event) => {
               // Escape leaves the edit, not the window.
               if (event.key === "Escape") {
-                event.stopPropagation();
+                event.preventDefault();
                 setDraft(null);
               } else onEnter(save)(event);
             }}

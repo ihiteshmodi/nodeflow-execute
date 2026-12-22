@@ -40,7 +40,11 @@ export function TimePicker({
           aria-label={`${label} in minutes`}
           value={custom}
           onChange={(event) => setCustom(event.target.value)}
-          onKeyDown={(event) => event.key === "Escape" && setTyping(false)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            setTyping(false);
+          }}
         />
         <button type="submit" className="btn-ghost px-2 py-0.5 text-xs">
           Set

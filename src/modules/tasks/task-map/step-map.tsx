@@ -48,22 +48,23 @@ export function StepMap({ box }: { box: TaskBoxView }) {
       <div className="flex items-start">
         <button
           type="button"
-          className="btn-icon h-32 px-0.5"
+          className="btn-icon h-40 px-0.5"
           aria-label={`Earlier steps of ${box.title}`}
           disabled={earlierStart === null}
           onClick={() => setRequested(earlierStart)}
         >
           <ChevronLeft size={18} />
         </button>
-        <ol className="flex min-w-0 flex-wrap items-start gap-y-2">
+        {/* Four equal places that stretch with the box. */}
+        <ol className="flex min-w-0 flex-1 items-start">
           {slots.map((place, index) => {
             // The place before this one, even when it is out of view.
             const previous = place ? (box.places[place.index - 1] ?? null) : null;
             const linked = index > 0 && previous && place ? place.nodes.some((n) => n.dependsOn.some((d) => previous.some((p) => p.stepId === d))) : false;
             const spot = place && !place.hiddenBefore ? spotBefore(previous, place.nodes) : null;
             return (
-              <li key={place?.index ?? `empty-${index}`} className="flex items-start">
-                <div className="relative flex h-32 w-5 shrink-0 items-center justify-center">
+              <li key={place?.index ?? `empty-${index}`} className="flex min-w-0 flex-1 items-start">
+                <div className="relative flex h-40 w-5 shrink-0 items-center justify-center">
                   {linked && (
                     <span
                       className={`absolute top-1/2 w-full border-t-2 ${previous!.every((n) => n.state === "done") ? "border-done" : "border-dashed border-line"}`}
@@ -72,7 +73,7 @@ export function StepMap({ box }: { box: TaskBoxView }) {
                   {place && place.hiddenBefore > 0 && <Hidden count={place.hiddenBefore} onShow={() => reveal(index)} />}
                   {spot && <AddStep label={`Add a step before ${place!.nodes[0].title}`} taskId={box.id} {...spot} />}
                 </div>
-                <div className="w-32 shrink-0 space-y-2">
+                <div className="min-w-0 flex-1 space-y-2">
                   {place?.nodes.map((node) => (
                     <StepCard
                       key={node.stepId}
@@ -85,7 +86,7 @@ export function StepMap({ box }: { box: TaskBoxView }) {
                     (atEnd && index === shown.length ? (
                       <AddStep label={`Add a step at the end of ${box.title}`} square {...append} />
                     ) : (
-                      <div aria-hidden className="h-32 w-32 rounded-lg border border-dashed border-line/60" />
+                      <div aria-hidden className="h-40 w-full rounded-lg border border-dashed border-line/60" />
                     ))}
                 </div>
               </li>
@@ -93,18 +94,18 @@ export function StepMap({ box }: { box: TaskBoxView }) {
           })}
         </ol>
         {atHome && box.home.hiddenAfter > 0 && (
-          <div className="ml-1 flex h-32 items-center">
+          <div className="ml-1 flex h-40 items-center">
             <Hidden count={box.home.hiddenAfter} onShow={() => reveal(shown.length)} />
           </div>
         )}
         {atEnd && shown.length === slots.length && (
-          <div className="ml-1 flex h-32 items-center">
+          <div className="ml-1 flex h-40 items-center">
             <AddStep label={`Add a step at the end of ${box.title}`} align="right" {...append} />
           </div>
         )}
         <button
           type="button"
-          className="btn-icon h-32 px-0.5"
+          className="btn-icon h-40 px-0.5"
           aria-label={`Later steps of ${box.title}`}
           disabled={laterStart === null}
           onClick={() => setRequested(laterStart)}
@@ -159,7 +160,7 @@ function AddStep({
   rowAfter?: string | null;
 }) {
   const [open, setOpen] = useState(false);
-  const shape = square ? "h-32 w-32 rounded-lg border-dashed text-xs gap-1" : "h-5 w-5 rounded-full";
+  const shape = square ? "h-40 w-full rounded-lg border-dashed text-xs gap-1" : "h-5 w-5 rounded-full";
 
   return (
     <Popover
@@ -207,7 +208,7 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
   return (
     <div className="relative">
       <div
-        className={`flex h-32 w-32 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash} ${inner ? STACKED : ""} ${inner?.blocked ? "border-alert" : ""}`}
+        className={`flex h-40 w-full min-w-0 flex-col rounded-lg border bg-bg p-2 ${STYLES[node.state]} ${flash} ${inner ? STACKED : ""} ${inner?.blocked ? "border-alert" : ""}`}
         draggable={open}
         onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, `${box.id}|${node.stepId}`)}
         onDragOver={(event) => open && event.dataTransfer.types.includes(DRAG_TYPE) && event.preventDefault()}
@@ -229,7 +230,7 @@ function StepCard({ box, node, expanded, onToggle }: { box: TaskBoxView; node: N
               <Lock size={13} />
             </span>
           )}
-          <span className="line-clamp-3 min-w-0 flex-1 break-words">
+          <span className="line-clamp-4 min-w-0 flex-1 break-words">
             {node.state === "done" && "✓ "}
             {node.title}
           </span>

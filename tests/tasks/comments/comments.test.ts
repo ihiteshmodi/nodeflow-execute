@@ -81,6 +81,14 @@ describe("comments", () => {
     expect(texts(app, "Call Ravi")).toEqual(["He wants the old invoice"]);
   });
 
+  it("counts a task's own comments on its dashboard box", () => {
+    const app = order();
+
+    comment(app, "Place order", null, "Budget approved");
+
+    expect(presentDashboard(app.state, TODAY, 0).boxes[0].comments).toBe(1);
+  });
+
   it("is counted on the backlog row and the dashboard card, and found by search", () => {
     const app = order();
     comment(app, "Place order", "Call Ravi", "Sent the invoice");

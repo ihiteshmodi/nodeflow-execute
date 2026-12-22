@@ -58,7 +58,7 @@ export function BacklogView() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-5">
+    <div className="mx-auto max-w-[90rem] space-y-4 p-5">
       <header className="flex flex-wrap items-baseline gap-2">
         <h1 className="text-lg font-semibold">Backlog</h1>
         <span className="text-sm text-muted">
