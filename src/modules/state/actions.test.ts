@@ -360,6 +360,45 @@ describe("editing", () => {
   });
 });
 
+describe("history for analytics", () => {
+  it("remembers how long a pipeline was put off after it is finished", () => {
+    let state = withPipeline(emptyState(), { title: "X", steps: [{ title: "a", dependsOn: [] }] });
+    const [p] = state.pipelines;
+    const defer = { type: "pipeline.defer", pipelineId: p.id } as const;
+    state = applyAction(state, defer, ctx());
+    state = applyAction(state, defer, ctx());
+    state = applyAction(state, defer, ctx("2026-12-23"));
+    state = applyAction(state, { type: "pipeline.resetDelay", pipelineId: p.id }, ctx("2026-12-23"));
+    state = applyAction(state, defer, ctx("2026-12-24"));
+    state = applyAction(state, { type: "pipeline.completeStep", pipelineId: p.id, stepId: p.nodes[0].id }, ctx("2026-12-24"));
+
+    expect(state.pipelines[0]).toMatchObject({ delayCount: 0, totalDelays: 3, longestStreak: 2 });
+  });
+
+  it("records how much of a routine was done on each day", () => {
+    let state = buildState([
+      () => ({
+        type: "routine.create",
+        kind: "chain",
+        title: "Skin",
+        cadence: { kind: "every_day" },
+        steps: [
+          { title: "Serum", dependsOn: [] },
+          { title: "Cream", dependsOn: [0] },
+        ],
+      }),
+    ]);
+    const routine = state.routines[0];
+    if (routine.kind !== "chain") throw new Error("chain expected");
+    const check = { type: "routine.checkNode", routineId: routine.id, nodeId: routine.nodes[0].id } as const;
+    state = applyAction(state, check, ctx());
+    expect(state.routines[0]).toMatchObject({ createdOn: TODAY, history: { [TODAY]: 0.5 } });
+
+    state = applyAction(state, check, ctx());
+    expect(state.routines[0].history).toEqual({ [TODAY]: 0 });
+  });
+});
+
 describe("settings", () => {
   const settings = { resetHour: 4, vaultPath: "  vault/Work ", durations: { focus: 50, break: 10, quick: 3 } };
 

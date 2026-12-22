@@ -32,6 +32,13 @@ function gatewayContract(name: string, make: () => Promise<AppGateway>) {
       expect(await gateway.loadState()).toEqual(before);
     });
 
+    it("returns a logged session when the log is read back", async () => {
+      const gateway = await make();
+      await gateway.logSession({ ...session, label: "Read back" });
+
+      expect((await gateway.loadSessions()).at(-1)).toMatchObject({ label: "Read back", category: "Quick Task", elapsedSeconds: 120 });
+    });
+
     it("accepts a valid Pomodoro session and rejects an invalid one", async () => {
       const gateway = await make();
       await expect(gateway.logSession(session)).resolves.toBeUndefined();
@@ -87,6 +94,9 @@ async function appRoutes(): Promise<Record<string, (request: Request) => Promise
   return {
     "/api/state": (await import("@/app/api/state/route")).GET,
     "/api/actions": (await import("@/app/api/actions/route")).POST,
-    "/api/pomodoro/sessions": (await import("@/app/api/pomodoro/sessions/route")).POST,
+    "/api/pomodoro/sessions": async (request) => {
+      const route = await import("@/app/api/pomodoro/sessions/route");
+      return request.method === "GET" ? route.GET() : route.POST(request);
+    },
   };
 }

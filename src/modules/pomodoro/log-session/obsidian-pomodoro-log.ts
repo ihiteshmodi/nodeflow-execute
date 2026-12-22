@@ -1,9 +1,20 @@
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { formatPomodoroLine, type PomodoroLogEntry } from "./pomodoro-log-line";
+import { formatPomodoroLine, parsePomodoroLine, type LoggedSession, type PomodoroLogEntry } from "./pomodoro-log-line";
 
 export const POMODORO_LOG_FILE = "pomodoro-log.md";
 const LOG_HEADER = "# pomodoro-log\n\n";
+
+export async function readPomodoroEntries(productivityDir: string): Promise<LoggedSession[]> {
+  let content: string;
+  try {
+    content = await readFile(path.join(productivityDir, POMODORO_LOG_FILE), "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  return content.split("\n").flatMap((line) => parsePomodoroLine(line) ?? []);
+}
 
 // Appends one line to the vault's shared pomodoro-log.md, creating it with the companion's header if missing.
 export async function appendPomodoroEntry(

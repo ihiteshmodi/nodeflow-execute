@@ -1,6 +1,7 @@
 import { ActionError, applyAction } from "@/modules/state/actions";
 import { emptyState, type AppState } from "@/modules/state/app-state";
 import { parseSessionInput } from "@/modules/pomodoro/log-session/log-pomodoro-session";
+import { formatPomodoroLine, parsePomodoroLine } from "@/modules/pomodoro/log-session/pomodoro-log-line";
 import { GatewayError, type AppGateway, type SessionLog } from "./app-gateway";
 
 // In-memory gateway for tests. It reuses the real reducer and validation, and passes the same contract spec.
@@ -31,6 +32,12 @@ export function createFakeGateway(options: { state?: AppState; today?: string } 
         throw new GatewayError((error as Error).message);
       }
       sessions.push(session);
+    },
+    async loadSessions() {
+      return sessions.flatMap((session) => {
+        const parsed = parseSessionInput(session);
+        return parsePomodoroLine(formatPomodoroLine(parsed)) ?? [];
+      });
     },
   };
   return gateway;

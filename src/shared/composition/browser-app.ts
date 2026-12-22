@@ -67,7 +67,7 @@ export function createBrowserApp() {
     };
   }
 
-  return { app, ui, timer, chime, clock, start };
+  return { app, ui, timer, chime, clock, start, loadSessions: gateway.loadSessions };
 }
 
 export type BrowserApp = ReturnType<typeof createBrowserApp>;

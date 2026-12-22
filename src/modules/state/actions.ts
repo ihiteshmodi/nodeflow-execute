@@ -5,7 +5,7 @@ import { pickNextPriority, pinFrog, releaseCompleted, type Candidate } from "@/m
 import { checkTask, parseQuickTaskInput, sweepAll } from "@/modules/execution/quick-tasks/quick-tasks";
 import { pipelineStatus } from "@/modules/execution/tracking/pipeline-status";
 import { chainGraph } from "@/modules/execution/tracking/routine-chain";
-import type { RoutineStage } from "@/modules/execution/tracking/routine-stages";
+import { stageProgress, type RoutineStage } from "@/modules/execution/tracking/routine-stages";
 import { MAX_PLANNED_MINUTES } from "@/modules/pomodoro/log-session/session-limits";
 import { type AppState, type Pipeline, type Routine, type Settings } from "./app-state";
 
@@ -154,6 +154,15 @@ function buildRoutine(input: RoutineInput, id: string, newId: () => string, prev
   return { ...base, kind: "stages", targetTotal: input.targetTotal, unit: input.unit.trim(), stages };
 }
 
+// Keeps one completion figure per day for the consistency heatmap.
+function withHistory(routine: Routine, day: string): Routine {
+  const fraction =
+    routine.kind === "chain"
+      ? routine.nodes.filter((n) => n.doneOn === day).length / routine.nodes.length
+      : Math.min(1, stageProgress(routine, day).fraction);
+  return { ...routine, history: { ...routine.history, [day]: fraction } };
+}
+
 // A pipeline with every step done loses its delay count and frees its frog slot.
 function settle(state: AppState, pipeline: Pipeline): AppState {
   if (!pipeline.nodes.every((n) => n.state === "done")) return replacePipeline(state, pipeline);
@@ -218,7 +227,12 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
 
     case "pipeline.defer": {
       const pipeline = findPipeline(state, action.pipelineId);
-      return replacePipeline(state, { ...deferToTomorrow(pipeline, today), lastTouchedOn: today });
+      const deferred = deferToTomorrow(pipeline, today);
+      if (deferred !== pipeline) {
+        deferred.totalDelays = (pipeline.totalDelays ?? pipeline.delayCount) + 1;
+        deferred.longestStreak = Math.max(pipeline.longestStreak ?? pipeline.delayCount, deferred.delayCount);
+      }
+      return replacePipeline(state, { ...deferred, lastTouchedOn: today });
     }
 
     case "pipeline.completeStep": {
@@ -295,12 +309,15 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
 
     case "routine.create": {
       const routine = buildRoutine(action, ctx.newId(), ctx.newId);
-      return { ...state, routines: [...state.routines, routine] };
+      const createdOn = ctx.routineDay ?? today;
+      return { ...state, routines: [...state.routines, { ...routine, createdOn, history: {} }] };
     }
 
     case "routine.update": {
       const previous = findRoutine(state, action.routineId, action.kind);
-      return replaceRoutine(state, buildRoutine(action, previous.id, ctx.newId, previous));
+      const { createdOn, history } = previous;
+      const rebuilt = buildRoutine(action, previous.id, ctx.newId, previous);
+      return replaceRoutine(state, { ...rebuilt, createdOn, history });
     }
 
     case "routine.checkNode": {
@@ -313,18 +330,18 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
       if (node.doneOn === day) {
         const laterDone = routine.nodes.some((n) => n.dependsOn.includes(node.id) && n.doneOn === day);
         if (laterDone) throw new ActionError(`Uncheck the later steps of ${routine.title} first`);
-        return replaceRoutine(state, {
-          ...routine,
-          nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: null } : n)),
-        });
+        return replaceRoutine(
+          state,
+          withHistory({ ...routine, nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: null } : n)) }, day),
+        );
       }
 
       const step = chainGraph(routine.nodes, day).find((s) => s.id === node.id);
       if (step?.state !== "ready") throw new ActionError(`Step is locked: ${node.title}`);
-      return replaceRoutine(state, {
-        ...routine,
-        nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: day } : n)),
-      });
+      return replaceRoutine(
+        state,
+        withHistory({ ...routine, nodes: routine.nodes.map((n) => (n.id === node.id ? { ...n, doneOn: day } : n)) }, day),
+      );
     }
 
     case "routine.checkStage": {
@@ -333,10 +350,10 @@ export function applyAction(state: AppState, action: Action, ctx: ActionContext)
       const stage = routine.stages.find((s) => s.id === action.stageId);
       if (!stage) throw new ActionError(`Unknown stage: ${action.stageId}`);
       const checkedOn = stage.checkedOn === day ? null : day;
-      return replaceRoutine(state, {
-        ...routine,
-        stages: routine.stages.map((s) => (s.id === stage.id ? { ...s, checkedOn } : s)),
-      });
+      return replaceRoutine(
+        state,
+        withHistory({ ...routine, stages: routine.stages.map((s) => (s.id === stage.id ? { ...s, checkedOn } : s)) }, day),
+      );
     }
 
     case "routine.setCadence": {

@@ -1,6 +1,7 @@
 import type { Action } from "@/modules/state/actions";
 import type { AppState } from "@/modules/state/app-state";
 import type { ItemType } from "@/modules/pomodoro/log-session/log-pomodoro-session";
+import type { LoggedSession } from "@/modules/pomodoro/log-session/pomodoro-log-line";
 
 export interface SessionLog {
   itemType: ItemType;
@@ -17,6 +18,7 @@ export interface AppGateway {
   loadState(): Promise<AppState>;
   act(action: Action): Promise<AppState>;
   logSession(session: SessionLog): Promise<void>;
+  loadSessions(): Promise<LoggedSession[]>;
 }
 
 export class GatewayError extends Error {}
@@ -49,5 +51,6 @@ export function createHttpGateway(fetchFn: typeof fetch = (input, init) => fetch
     logSession: async (session) => {
       await post("/api/pomodoro/sessions", session);
     },
+    loadSessions: async () => (await call("/api/pomodoro/sessions")) as LoggedSession[],
   };
 }

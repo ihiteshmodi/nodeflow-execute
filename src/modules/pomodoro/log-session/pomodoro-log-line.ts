@@ -25,6 +25,34 @@ function formatStartedAt(date: Date): string {
   );
 }
 
+export interface LoggedSession {
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  plannedMinutes: number;
+  elapsedSeconds: number;
+  label: string;
+  category: string;
+  completed: boolean;
+}
+
+const LINE =
+  /^- \[[x ]\] (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) — (\d+) min planned, (\d+):(\d{2}) elapsed — "([^"]*)" — (.+?) — (completed|aborted)(?: — .*)?$/;
+
+export function parsePomodoroLine(line: string): LoggedSession | null {
+  const match = LINE.exec(line.trim());
+  if (!match) return null;
+  const [, date, time, planned, minutes, seconds, label, category, status] = match;
+  return {
+    date,
+    time,
+    plannedMinutes: Number(planned),
+    elapsedSeconds: Number(minutes) * 60 + Number(seconds),
+    label,
+    category,
+    completed: status === "completed",
+  };
+}
+
 export function formatPomodoroLine(entry: PomodoroLogEntry): string {
   const seconds = Math.max(Math.trunc(entry.elapsedSeconds), 0);
   const elapsed = `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;

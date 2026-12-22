@@ -1,5 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { formatPomodoroLine } from "./pomodoro-log-line";
+import { formatPomodoroLine, parsePomodoroLine } from "./pomodoro-log-line";
+
+describe("parsePomodoroLine", () => {
+  it("reads back a line written by either app, even when the group name has a dash in it", () => {
+    const line = formatPomodoroLine({
+      startedAt: new Date(2026, 11, 22, 9, 5),
+      plannedMinutes: 25,
+      elapsedSeconds: 754,
+      label: "Frontend UI",
+      category: "Site — v2",
+      completed: false,
+      notes: "lost focus — phone",
+    });
+
+    expect(parsePomodoroLine(line)).toEqual({
+      date: "2026-12-22",
+      time: "09:05",
+      plannedMinutes: 25,
+      elapsedSeconds: 754,
+      label: "Frontend UI",
+      category: "Site — v2",
+      completed: false,
+    });
+  });
+
+  it("ignores headings, blank lines and hand-written notes", () => {
+    expect(["# pomodoro-log", "", "- [ ] buy milk"].map(parsePomodoroLine)).toEqual([null, null, null]);
+  });
+});
 
 describe("formatPomodoroLine", () => {
   it("matches a completed line from the companion's pomodoro-log.md", () => {

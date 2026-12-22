@@ -14,6 +14,8 @@ export interface Pipeline {
   lastTouchedOn: string;
   delayCount: number;
   lastDeferredDate: string | null;
+  totalDelays?: number; // days ever put off; survives completion
+  longestStreak?: number;
 }
 
 export interface RoutineNode {
@@ -23,17 +25,17 @@ export interface RoutineNode {
   doneOn: string | null; // the day this step was last checked off
 }
 
+interface RoutineBase {
+  id: string;
+  title: string;
+  cadence: Recurrence;
+  createdOn?: string;
+  history?: Record<string, number>; // day -> fraction completed, 0 to 1
+}
+
 export type Routine =
-  | { id: string; title: string; kind: "chain"; cadence: Recurrence; nodes: RoutineNode[] }
-  | {
-      id: string;
-      title: string;
-      kind: "stages";
-      cadence: Recurrence;
-      targetTotal: number;
-      unit: string;
-      stages: RoutineStage[];
-    };
+  | (RoutineBase & { kind: "chain"; nodes: RoutineNode[] })
+  | (RoutineBase & { kind: "stages"; targetTotal: number; unit: string; stages: RoutineStage[] });
 
 export interface Settings {
   resetHour: number; // routines roll over to the next day at this hour
