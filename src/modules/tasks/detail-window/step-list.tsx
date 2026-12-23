@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronRight, FileText, GripVertical, Link2, MessageSquare, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { StepPicker } from "@/modules/tasks/task-map/step-picker";
-import { useApp, useAppView } from "@/shared/composition/app-provider";
+import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { GrowingText } from "./growing-text";
 import { useDraft } from "./use-draft";
@@ -20,8 +20,9 @@ const PILL_STYLES: Record<StepLine["pill"], string> = {
 };
 
 export function StepList({ view }: { view: WindowView }) {
-  const { app } = useApp();
-  const [unfolded, setUnfolded] = useState(false);
+  const { app, ui } = useApp();
+  // Kept with the window, so "Back" finds the list as it was.
+  const unfolded = useStore(ui.store).panel?.unfolded ?? false;
   const folded = view.steps.filter((s) => s.folded).length;
   const open = view.steps.filter((s) => !s.done);
   const move = (stepId: string, ontoId: string) => void app.dispatch({ type: "step.move", taskId: view.taskId, stepId, ontoId });
@@ -32,7 +33,7 @@ export function StepList({ view }: { view: WindowView }) {
         Steps <span className="font-normal text-muted">· drag to reorder</span>
       </h3>
       {folded > 0 && (
-        <button type="button" className="flex cursor-pointer items-center gap-1 text-xs text-muted hover:text-ink" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+        <button type="button" className="flex cursor-pointer items-center gap-1 text-xs text-muted hover:text-ink" aria-expanded={unfolded} onClick={() => ui.unfold(!unfolded)}>
           {unfolded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           {folded} finished
         </button>

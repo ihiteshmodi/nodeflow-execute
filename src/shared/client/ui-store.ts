@@ -3,7 +3,13 @@ import type { GroupFilter } from "@/modules/tasks/domain/groups";
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import { createObservable } from "./observable";
 
-type Panel = { taskId: string; stepId: string | null };
+type Panel = {
+  taskId: string;
+  stepId: string | null;
+  // How the window was left, for "Back": how far down, and whether finished steps were unfolded.
+  scroll?: number;
+  unfolded?: boolean;
+};
 
 // Which panels are open. Shared because the top bar opens things that live on the page.
 export interface UiSnapshot {
@@ -42,10 +48,17 @@ export function createUiStore(memory: UiMemory = forgetful) {
   const sized = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
   const ids = (saved: unknown[]) => saved.filter((id) => typeof id === "string");
   // A window opened from a page, or closed, has nothing to go back to.
-  const openPanel = (panel: Panel | null) => patch({ panel, history: [] });
+  let top = 0; // how far down the open window is; kept out of the snapshot so scrolling redraws nothing
+  const openPanel = (panel: Panel | null) => {
+    top = 0;
+    patch({ panel, history: [] });
+  };
   const back = () => {
     const { history } = store.get();
-    if (history.length) patch({ panel: history[history.length - 1], history: history.slice(0, -1) });
+    const previous = history.at(-1);
+    if (!previous) return;
+    top = previous.scroll ?? 0;
+    patch({ panel: previous, history: history.slice(0, -1) });
   };
   return {
     store,
@@ -77,7 +90,15 @@ export function createUiStore(memory: UiMemory = forgetful) {
     // Opened from inside the window that is showing.
     openInside: (panel: Panel) => {
       const { panel: from, history } = store.get();
-      patch({ panel, history: from ? [...history, from] : history });
+      patch({ panel, history: from ? [...history, { ...from, scroll: top || undefined }] : history });
+      top = 0;
+    },
+    scrolled: (position: number) => {
+      top = position;
+    },
+    unfold: (unfolded: boolean) => {
+      const { panel } = store.get();
+      if (panel) patch({ panel: { ...panel, unfolded } });
     },
     back,
     // Going up by name is the same as "Back" when that is where this window came from.

@@ -53,6 +53,33 @@ describe("going back", () => {
     expect(shown(ui)).toEqual({ panel: train, canGoBack: false });
   });
 
+  it("returns to the place the task was left at, with its finished steps still unfolded", () => {
+    const ui = createUiStore();
+    ui.openPanel(trip);
+    ui.scrolled(420);
+    ui.unfold(true);
+
+    ui.openInside(train);
+    expect(ui.store.get().panel).toEqual(train);
+    ui.scrolled(50);
+    ui.back();
+
+    expect(ui.store.get().panel).toEqual({ ...trip, scroll: 420, unfolded: true });
+  });
+
+  it("opens a window at the top after it was closed", () => {
+    const ui = createUiStore();
+    ui.openPanel(trip);
+    ui.scrolled(420);
+
+    ui.openPanel(null);
+    ui.openPanel(trip);
+    ui.openInside(train);
+    ui.back();
+
+    expect(ui.store.get().panel).toEqual(trip);
+  });
+
   it("opens the task from a step that was opened from a page", () => {
     const ui = createUiStore();
     ui.openPanel(train);

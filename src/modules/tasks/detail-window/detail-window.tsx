@@ -21,9 +21,10 @@ export function DetailWindow() {
   const view = ready && panel ? presentWindow(state, today, panel) : null;
   if (!view) return null;
   const close = () => ui.openPanel(null);
+  const page = `${view.taskId}:${view.mode === "task" ? "" : view.stepId}`;
 
   return (
-    <Modal label={view.title} wide expanded={expanded} onClose={close}>
+    <Modal label={view.title} wide expanded={expanded} page={page} top={panel?.scroll} onScrolled={ui.scrolled} onClose={close}>
       <div className="mb-4 flex min-w-0 items-start gap-2">
         {history.length > 0 && (
           <button type="button" className="btn-ghost shrink-0 py-0.5 text-xs" onClick={ui.back}>
@@ -56,7 +57,7 @@ export function DetailWindow() {
         </p>
       )}
       {/* A new key drops what was typed for the last item, after saving it. */}
-      <Body key={`${view.taskId}:${view.mode === "task" ? "" : view.stepId}`} view={view} />
+      <Body key={page} view={view} />
     </Modal>
   );
 }

@@ -30,6 +30,16 @@ Feature: One window for a task or a step
     Then the window shows "Trip"
     And there is no "Back" button
 
+  Scenario: Back returns to the same place
+    Given "Trip" is scrolled down to step 8, with its finished steps unfolded
+    When step 8 is opened and "Back" is pressed
+    Then "Trip" is scrolled to where it was, with its finished steps still unfolded
+
+  Scenario: Every other window opens at the top
+    Given "Trip" is scrolled down
+    When a step is opened, or the window is closed and "Trip" opened again
+    Then the window starts at the top
+
   Scenario: Nowhere to go back to
     When the step "Book train" is opened straight from a page
     Then there is no "Back" button
