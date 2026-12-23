@@ -4,6 +4,7 @@ import { ArrowLeftRight, Pause, Play, RotateCcw, SkipForward, Zap } from "lucide
 import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
+import { LengthPicker } from "./length-picker";
 import { presentPomodoro } from "./pomodoro-presenter";
 import { freeTarget, matchingTargets, readyTargets, resolveTarget } from "./targets";
 import type { PomodoroTarget } from "./timer";
@@ -37,7 +38,13 @@ export function PomodoroWidget() {
   return (
     <div className="flex items-center gap-1.5 xl:gap-3">
       <div className="min-w-0 text-right">
-        <div className={`text-2xl font-semibold tabular-nums ${view.running ? "text-done" : ""}`}>{view.clock}</div>
+        {view.lengthOf && ready ? (
+          <LengthPicker key={view.lengthOf} mode={view.lengthOf} clock={view.clock} />
+        ) : (
+          <div className={`text-2xl font-semibold tabular-nums ${view.running ? "text-done" : ""}`} title={view.started ? "Reset to change the length" : undefined}>
+            {view.clock}
+          </div>
+        )}
         <button
           type="button"
           className="block max-w-24 cursor-pointer truncate text-xs text-muted hover:text-ink xl:max-w-52"

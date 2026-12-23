@@ -5,6 +5,7 @@ import { cadenceKey, cadenceLabel } from "@/modules/execution/routines-today/rou
 import { CadencePill } from "@/modules/execution/routines-today/routines-section";
 import type { Settings } from "@/modules/state/app-state";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
+import { withEdits, type SettingsEdits } from "./settings-edits";
 
 const DURATIONS = [
   ["focus", "Work"],
@@ -15,11 +16,12 @@ const DURATIONS = [
 export function SettingsForm({ saved }: { saved: Settings }) {
   const { app, ui } = useApp();
   const { state } = useAppView();
-  const [settings, setSettings] = useState(saved);
+  const [edits, setEdits] = useState<SettingsEdits>({});
   const [confirmation, setConfirmation] = useState(false);
+  const settings = withEdits(saved, edits);
 
-  const change = (changes: Partial<Settings>) => {
-    setSettings({ ...settings, ...changes });
+  const change = (changes: SettingsEdits) => {
+    setEdits({ ...edits, ...changes, durations: { ...edits.durations, ...changes.durations } });
     setConfirmation(false);
   };
 
@@ -29,7 +31,10 @@ export function SettingsForm({ saved }: { saved: Settings }) {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          void app.dispatch({ type: "settings.update", settings }).then(setConfirmation);
+          void app.dispatch({ type: "settings.update", settings }).then((ok) => {
+            if (ok) setEdits({});
+            setConfirmation(ok);
+          });
         }}
       >
         <fieldset className="card space-y-3 p-4">
@@ -45,7 +50,7 @@ export function SettingsForm({ saved }: { saved: Settings }) {
                   required
                   className="field w-28"
                   value={settings.durations[key]}
-                  onChange={(e) => change({ durations: { ...settings.durations, [key]: Number(e.target.value) } })}
+                  onChange={(e) => change({ durations: { [key]: Number(e.target.value) } })}
                 />
               </label>
             ))}
