@@ -215,13 +215,13 @@ describe("create the task while moving", () => {
 
 function trip() {
   const app = world();
-  app.given("Trip", { category: "Travel", steps: ["Pick dates", "Book train", "Pack"], ordered: true, picked: true });
+  app.given("Trip", { category: "Travel", steps: ["Pick dates", "Book train", "Pack"], ordered: true, strict: true, picked: true });
   return app;
 }
 
 function dinner() {
   const app = world();
-  app.given("Host dinner", { steps: ["Buy groceries", "Clean house", "Cook"], picked: true });
+  app.given("Host dinner", { steps: ["Buy groceries", "Clean house", "Cook"], strict: true, picked: true });
   app.connect("Host dinner", "Buy groceries", "Cook");
   app.connect("Host dinner", "Clean house", "Cook");
   return app;

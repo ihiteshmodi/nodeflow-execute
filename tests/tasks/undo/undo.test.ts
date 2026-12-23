@@ -8,7 +8,7 @@ const undo = (app: World) => app.act({ type: "undo" });
 const redo = (app: World) => app.act({ type: "redo" });
 const gate = () => {
   const app = world();
-  app.given("Fix the gate", { steps: ["Video", "Buy latch"], ordered: true, picked: true });
+  app.given("Fix the gate", { steps: ["Video", "Buy latch"], ordered: true, strict: true, picked: true });
   return app;
 };
 

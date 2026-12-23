@@ -138,7 +138,7 @@ describe("dashboard", () => {
 
   it("adds a step between two places from the dashboard", () => {
     const app = world();
-    app.given("Fix the gate", { steps: ["Video", "Buy latch"], ordered: true, picked: true });
+    app.given("Fix the gate", { steps: ["Video", "Buy latch"], ordered: true, strict: true, picked: true });
     app.finishStep("Fix the gate", "Video");
     const [first, second] = dashboard(app).boxes[0].places;
 

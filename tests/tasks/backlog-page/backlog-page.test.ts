@@ -198,7 +198,8 @@ describe("new task or step", () => {
 
     app.act(newItem({ ...draft, steps: [{ title: "Buy" }, { title: "Cook" }] }, TODAY));
 
-    expect(app.states("Host dinner")).toEqual({ Buy: "ready", Cook: "locked" });
+    expect(app.states("Host dinner")).toEqual({ Buy: "ready", Cook: "ready" });
+    expect(app.step("Host dinner", "Cook").dependsOn).toEqual([app.step("Host dinner", "Buy").id]);
   });
 
   it("offers existing unfinished steps, saying which task holds them", () => {

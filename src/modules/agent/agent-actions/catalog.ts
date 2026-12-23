@@ -461,7 +461,7 @@ export const FUNCTIONS: AgentFunction[] = [
   },
   {
     name: "order_steps",
-    description: "Set the order in which steps of a task must be done.",
+    description: "Set the order in which steps of a task are shown. It locks none of them.",
     parameters: inputs({ task: text("The task."), steps: list("Its steps, first one first.") }, ["task", "steps"]),
     example: { task: "Gate latch", steps: ["Measure gate", "Buy latch"] },
     kind: "change",

@@ -66,7 +66,7 @@ describe("blocking a step", () => {
 
     setStatus(app, "Trip", "Pick dates", "open");
 
-    expect(app.states("Trip")).toMatchObject({ "Pick dates": "ready", "Book train": "locked" });
+    expect(app.states("Trip")).toMatchObject({ "Pick dates": "ready", "Book train": "ready" });
   });
 
   it("can finish a blocked step", () => {

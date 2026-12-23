@@ -52,7 +52,7 @@ export type TaskAction =
   | { type: "tasks.setMinutes"; items: { taskId: string; stepId: string | null }[]; minutes: number | null }
   // `stepId` is null for a loose step, or for a whole task.
   | { type: "tasks.setStatus"; taskId: string; stepId: string | null; status: ItemStatus; note?: string }
-  | ({ type: "step.add"; title: string; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
+  | ({ type: "step.add"; title: string; after: string[]; before: string[]; rowAfter?: string | null; strict?: boolean } & OnTask)
   | ({ type: "step.take"; sourceId: string; sourceStepId: string | null; after: string[]; before: string[]; rowAfter?: string | null } & OnTask)
   | ({ type: "step.release" } & OnStep)
   | ({ type: "step.connect"; from: string; to: string } & OnTask)
@@ -491,7 +491,7 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
       return { ...task, starred: true };
     }
     case "step.add": {
-      const step = { id: ctx.newId(), title: named(action.title, "A step"), details: "", links: [] };
+      const step = { id: ctx.newId(), title: named(action.title, "A step"), details: "", links: [], ...(action.strict && { strict: true }) };
       if (!isLoose(task)) return steps(graph.addStep(task.steps, step, action.after, action.before, action.rowAfter));
       const base = withOwnStep(task, ctx.newId(), now);
       return withSteps(base, graph.addStep(base.steps, step, [base.steps[0].id], []), today);

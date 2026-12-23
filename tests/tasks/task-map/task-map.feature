@@ -5,6 +5,7 @@ Feature: Task map
 
   Background:
     Given the task "Fix the gate" with the unordered steps "Video", "Buy latch" and "Install"
+    And each of them has "Needs earlier steps done" switched on
 
   Scenario: Set the order
     When "Video" is connected to "Buy latch"

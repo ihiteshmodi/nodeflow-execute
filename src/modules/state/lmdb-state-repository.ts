@@ -4,6 +4,7 @@ import { asHistory } from "./undo";
 import { readStateFile } from "./state-file";
 import { ORDER_KEYS, recordChanges, type RecordKey } from "./state-records";
 import type { StateRepository } from "./state-repository";
+import { openOldLocks } from "@/modules/tasks/domain/step-graph";
 import type { Task } from "@/modules/tasks/domain/task";
 
 // LMDB runs inside the app. It may be open in several processes (the app and the notes import);
@@ -39,7 +40,7 @@ export function createLmdbStateRepository(dir: string, oldFile: string): StateRe
     const all = <T>(kind: keyof typeof ORDER_KEYS) =>
       (db!.get(ORDER_KEYS[kind]) as string[]).map((id) => db!.get([kind, id]) as T);
     return {
-      tasks: all<Task>("task"),
+      tasks: all<Task>("task").map(openOldLocks),
       routines: all<Routine>("routine"),
       // Absent in a database written by an earlier version.
       extraCategories: (db!.get("extraCategories") as string[] | undefined) ?? [],

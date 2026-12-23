@@ -1,7 +1,7 @@
 import { ActionError } from "@/shared/errors/action-error";
 import { unblockedIds } from "@/shared/graph/unblocked";
 import { placesOf } from "./places";
-import type { Step } from "./task";
+import type { Step, Task } from "./task";
 
 export type NewStep = Omit<Step, "dependsOn" | "state"> & { state?: Step["state"] };
 
@@ -28,14 +28,24 @@ function clearOf(steps: Step[]): Set<string> {
   return new Set(steps.filter((s) => (s.strict ? done : passed).has(s.id)).map((s) => s.id));
 }
 
-// Waiting, blocked and done steps stay as they are; the others show as locked while something before them holds them.
+// Only a step that needs the earlier ones is locked, until every one of them is done.
+function openIds(steps: Step[]): Set<string> {
+  const done = unblockedIds(steps, (s) => s.state === "done");
+  return new Set(steps.filter((s) => !s.strict || done.has(s.id)).map((s) => s.id));
+}
+
+// Waiting, blocked and done steps stay as they are; the others are ready or locked.
 function unlock(steps: Step[]): Step[] {
-  const clear = clearOf(steps);
+  const open = openIds(steps);
   return steps.map((step) => {
     if (step.state === "done" || isStuck(step)) return step;
-    return { ...step, state: clear.has(step.id) ? "ready" : "locked" };
+    return { ...step, state: open.has(step.id) ? "ready" : "locked" };
   });
 }
+
+// A lock saved by an earlier version, on a step that does not need the earlier ones, is opened.
+export const openOldLocks = (task: Task): Task =>
+  task.steps.some((s) => s.state === "locked" && !s.strict) ? { ...task, steps: unlock(task.steps) } : task;
 
 function hasLoop(steps: Step[]): boolean {
   const links = new Map(steps.map((s) => [s.id, s.dependsOn]));
@@ -159,7 +169,7 @@ export function finishStep(steps: Step[], id: string, at: string): Step[] {
 
 export function waitStep(steps: Step[], id: string, note: string | undefined, at: string): Step[] {
   const step = requireStep(steps, id);
-  const workable = step.state === "ready" || step.state === "waiting" || (step.state === "blocked" && clearOf(steps).has(id));
+  const workable = step.state === "ready" || step.state === "waiting" || (step.state === "blocked" && openIds(steps).has(id));
   if (!workable) throw new ActionError(`Only a step you can work on can wait: "${step.title}"`);
   return change(steps, id, { state: "waiting", note, waitingSince: step.state === "waiting" ? step.waitingSince : at });
 }

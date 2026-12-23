@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useState } from "react";
+import { NeedsEarlier } from "@/modules/tasks/needs-earlier";
 import { useApp } from "@/shared/composition/app-provider";
 import type { WindowView } from "./window-presenter";
 
@@ -44,11 +45,12 @@ export function Links({ links, onSave }: { links: string[]; onSave: (links: stri
 
 // Places a new step around the one that is open.
 export function AddAround({ view }: { view: WindowView }) {
-  const { app } = useApp();
+  const { app, ui } = useApp();
   const [title, setTitle] = useState("");
   const { taskId, stepId, dependsOn, followers } = view;
 
-  const add = (after: string[], before: string[]) => void app.dispatch({ type: "step.add", taskId, title, after, before }).then((ok) => ok && setTitle(""));
+  const add = (after: string[], before: string[]) =>
+    void app.dispatch({ type: "step.add", taskId, title, after, before, strict: ui.store.get().needsEarlier }).then((ok) => ok && setTitle(""));
   const placed = stepId
     ? ([
         ["← Before this", dependsOn, [stepId]],
@@ -68,6 +70,7 @@ export function AddAround({ view }: { view: WindowView }) {
         }}
       >
         <input className="field" aria-label="New step" placeholder="+ Add step (Enter)" value={title} onChange={(e) => setTitle(e.target.value)} />
+        {title.trim() && <NeedsEarlier />}
         <div className="flex flex-wrap gap-2">
           {placed.map(([label, after, before]) => (
             <button key={label} type="button" className="btn-ghost py-1 text-xs" disabled={!title.trim()} onClick={() => add([...after], [...before])}>

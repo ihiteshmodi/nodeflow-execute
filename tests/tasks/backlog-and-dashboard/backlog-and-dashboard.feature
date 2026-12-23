@@ -26,7 +26,7 @@ Feature: Backlog and dashboard
     Then it is refused
 
   Scenario: Work a step from the dashboard
-    Given the dashboard shows "Fix the gate" with "Video" next and "Buy latch" locked
+    Given the dashboard shows "Fix the gate" with "Video" next and "Buy latch" locked, needing the earlier step
     When "Video" is marked done on the dashboard
     Then "Video" shows done
     And "Buy latch" shows next
@@ -39,7 +39,7 @@ Feature: Backlog and dashboard
     Then "Publish" shows next
 
   Scenario: Add a step between two steps from the dashboard
-    Given the dashboard shows "Fix the gate" with "Video" done and "Buy latch" next
+    Given the dashboard shows "Fix the gate" with "Video" done and "Buy latch" next, needing the earlier step
     When "Measure the gap" is added between them
     Then "Measure the gap" shows next
     And "Buy latch" shows locked

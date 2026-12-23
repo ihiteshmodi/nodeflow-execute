@@ -16,13 +16,14 @@ export interface UiSnapshot {
   zoom: number; // size of the dashboard's left side, in percent
   focus: string[] | null; // Focus moment: the ticked tasks, none meaning all; null when it is off
   ticked: string[]; // the tasks ticked on their cards for Focus moment
+  needsEarlier: boolean; // how "Needs earlier steps done" was left when a step was last added
 }
 
 export const ZOOM = { min: 70, max: 150, step: 10 };
 
-export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, history: [], routineEditor: null, zoom: 100, focus: null, ticked: [] };
+export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, history: [], routineEditor: null, zoom: 100, focus: null, ticked: [], needsEarlier: false };
 
-type Remembered = "group" | "zoom" | "focus" | "ticked";
+type Remembered = "group" | "zoom" | "focus" | "ticked" | "needsEarlier";
 
 export interface UiMemory {
   load: (key: Remembered) => unknown;
@@ -56,6 +57,7 @@ export function createUiStore(memory: UiMemory = forgetful) {
       keep("ticked", on ? [...others, taskId] : others);
     },
     clearTicks: () => keep("ticked", []),
+    setNeedsEarlier: (on: boolean) => keep("needsEarlier", on),
     startFocus: (ticked: string[]) => keep("focus", ticked),
     endFocus: () => keep("focus", null),
     // Called in the browser only, after the first render.
@@ -68,6 +70,8 @@ export function createUiStore(memory: UiMemory = forgetful) {
       if (Array.isArray(focus)) patch({ focus: ids(focus) });
       const ticked = memory.load("ticked");
       if (Array.isArray(ticked)) patch({ ticked: ids(ticked) });
+      const needsEarlier = memory.load("needsEarlier");
+      if (typeof needsEarlier === "boolean") patch({ needsEarlier });
     },
     openPanel,
     // Opened from inside the window that is showing.

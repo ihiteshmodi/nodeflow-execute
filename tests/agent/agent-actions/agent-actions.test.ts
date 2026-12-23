@@ -236,8 +236,10 @@ describe("the other functions", () => {
     await ok("order_steps", { task: "Gate latch", steps: ["Measure gate", "Buy latch"] });
     await ok("order_steps", { task: "Gate latch", steps: ["Buy latch", "Measure gate"] });
 
-    expect(await stepState("Gate latch", "Measure gate")).toBe("locked");
-    expect(await stepState("Gate latch", "Buy latch")).toBe("ready");
+    const [measure, buy] = ["Measure gate", "Buy latch"].map((name) => (t: Awaited<ReturnType<typeof task>>) => t.steps.find((s) => s.title === name)!);
+    const gate = await task("Gate latch");
+    expect(measure(gate).dependsOn).toEqual([buy(gate).id]);
+    expect(buy(gate).dependsOn).toEqual([]);
   });
 
   it("takes a step out of a task", async () => {

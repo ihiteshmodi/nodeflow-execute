@@ -78,7 +78,8 @@ describe("backlog and dashboard rules", () => {
     app.given("Gym bag", { picked: true });
     app.act({ type: "step.add", taskId: id(app, "Gym bag"), title: "Add the belt", after: [app.step("Gym bag", "Gym bag").id], before: [] });
 
-    expect(app.states("Gym bag")).toEqual({ "Gym bag": "ready", "Add the belt": "locked" });
+    expect(app.states("Gym bag")).toEqual({ "Gym bag": "ready", "Add the belt": "ready" });
+    expect(app.step("Gym bag", "Add the belt").dependsOn).toEqual([app.step("Gym bag", "Gym bag").id]);
   });
 
   it("refuses to finish a task with open steps", () => {

@@ -29,8 +29,8 @@ export function world(today = "2026-12-22") {
       return state;
     },
     // A task whose steps have no order yet, as an imported one has.
-    given(title: string, options: { category?: string; steps?: string[]; ordered?: boolean; picked?: boolean } = {}) {
-      const { category = "Home", steps = [], ordered = false, picked = false } = options;
+    given(title: string, options: { category?: string; steps?: string[]; ordered?: boolean; strict?: boolean; picked?: boolean } = {}) {
+      const { category = "Home", steps = [], ordered = false, strict = false, picked = false } = options;
       act({
         type: "tasks.import",
         tasks: [{ title, category, details: "", links: [], source: title, steps: steps.map((s) => ({ title: s, details: "", links: [] })) }],
@@ -40,6 +40,8 @@ export function world(today = "2026-12-22") {
           act({ type: "step.connect", taskId: task(title).id, from: step(title, steps[i - 1]).id, to: step(title, steps[i]).id });
         }
       }
+      // Each step is then locked until the ones before it are done.
+      if (strict) for (const name of steps) act({ type: "step.setStrict", ...ids_(title, name), strict: true });
       if (picked) act({ type: "task.pickUp", taskId: task(title).id });
     },
     finishStep: (taskTitle: string, stepTitle: string) => act({ type: "step.finish", ...ids_(taskTitle, stepTitle) }),

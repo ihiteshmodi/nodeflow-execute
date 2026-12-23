@@ -42,8 +42,8 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Locked: has unfinished earlier steps
-  [*] --> Next: has none
+  [*] --> Locked: needs earlier steps, and one is unfinished
+  [*] --> Next: otherwise
   Locked --> Next: earlier steps all done
   Next --> Locked: a step is added before it, or an earlier one is reopened
   Next --> Waiting: wait
@@ -63,9 +63,9 @@ stateDiagram-v2
 ```
 
 - Steps can never form a loop.
-- A step is Locked while a step before it, however far back, is unfinished. Waiting and Blocked
-  steps do not count as unfinished here, unless the step "needs earlier steps done".
-  Locked only shows the order; it can still be finished.
+- A step is Locked only when it "needs earlier steps done" and a step before it, however far back,
+  is unfinished. Every other step is Next whatever comes before it; the order only guides.
+  A Locked step can still be finished.
 - A change to the map cannot put a new unfinished step before one that is waiting or done.
   Trading places (arrows, drag) is allowed; a done step never moves.
 - Not allowed: Done → Blocked, Done → Waiting, Locked → Waiting.

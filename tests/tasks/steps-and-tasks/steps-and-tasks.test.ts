@@ -56,7 +56,8 @@ describe("steps and tasks", () => {
     make(app, "Fix the gate", "Watch repair video", "Buy latch");
 
     expect(section(app, "tasks")).toEqual([expect.objectContaining({ title: "Fix the gate", steps: 2 })]);
-    expect(app.states("Fix the gate")).toEqual({ "Watch repair video": "ready", "Buy latch": "locked" });
+    expect(app.states("Fix the gate")).toEqual({ "Watch repair video": "ready", "Buy latch": "ready" });
+    expect(app.step("Fix the gate", "Buy latch").dependsOn).toEqual([app.step("Fix the gate", "Watch repair video").id]);
   });
 
   it("creates a task from one step", () => {

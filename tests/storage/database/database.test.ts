@@ -44,6 +44,23 @@ const rename = (title: string) => (state: AppState) => ({
   tasks: state.tasks.map((t) => (t.title === "Fix fence" ? { ...t, title } : t)),
 });
 
+describe("a lock saved by an earlier version", () => {
+  it.each([
+    [undefined, "ready"],
+    [true, "locked"],
+  ])("is read with needs-earlier %s as %s", async (strict, expected) => {
+    const repo = database();
+    const saved = savedData();
+    saved.tasks[0].steps[1] = { ...saved.tasks[0].steps[1], strict: strict as true | undefined, state: "locked" };
+    await repo.update(() => saved);
+    await repo.close();
+
+    const { tasks } = await database().load();
+
+    expect(tasks[0].steps[1].state).toBe(expected);
+  });
+});
+
 describe("built-in database", () => {
   it("starts empty when there is no old file", async () => {
     expect(await database().load()).toEqual(emptyState());

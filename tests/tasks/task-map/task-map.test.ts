@@ -27,7 +27,7 @@ describe("task map", () => {
 
   beforeEach(() => {
     app = world();
-    app.given(GATE, { steps: ["Video", "Buy latch", "Install"], picked: true });
+    app.given(GATE, { steps: ["Video", "Buy latch", "Install"], strict: true, picked: true });
   });
 
   it("sets the order by connecting steps", () => {
@@ -139,7 +139,8 @@ describe("task map", () => {
     addInFrontOf("Buy latch", "Measure");
 
     expect(row()).toEqual(["Video", "Measure", "Buy latch", "Install"]);
-    expect(app.states(GATE)).toMatchObject({ Measure: "locked", "Buy latch": "locked" });
+    // The added step has the box unticked, so only the steps behind it wait.
+    expect(app.states(GATE)).toMatchObject({ Measure: "ready", "Buy latch": "locked" });
   });
 
   it("offers no + in front of a done step", () => {

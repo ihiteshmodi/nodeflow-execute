@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { addable } from "@/modules/tasks/dashboard/dashboard-presenter";
+import { NeedsEarlier } from "@/modules/tasks/needs-earlier";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 
 type Candidate = ReturnType<typeof addable>[number];
@@ -22,7 +23,7 @@ export function StepPicker({
   browse?: boolean; // list the backlog before anything is typed
   onAdded?: () => void;
 }) {
-  const { app } = useApp();
+  const { app, ui } = useApp();
   const { state } = useAppView();
   const [text, setText] = useState("");
   const [moving, setMoving] = useState<Candidate | null>(null);
@@ -63,7 +64,7 @@ export function StepPicker({
         className="flex gap-1 p-1"
         onSubmit={(event) => {
           event.preventDefault();
-          if (text.trim()) void app.dispatch({ type: "step.add", taskId, title: text, after, before, rowAfter }).then(added);
+          if (text.trim()) void app.dispatch({ type: "step.add", taskId, title: text, after, before, rowAfter, strict: ui.store.get().needsEarlier }).then(added);
         }}
       >
         <input
@@ -78,6 +79,11 @@ export function StepPicker({
           Add new
         </button>
       </form>
+      {text.trim() && (
+        <div className="px-1 pb-1">
+          <NeedsEarlier />
+        </div>
+      )}
       {candidates.length > 0 && (
         <ul aria-label="Steps in the backlog" className="max-h-52 overflow-y-auto">
           {candidates.map((candidate) => (
