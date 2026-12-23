@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useRef, useState } from "react";
+import { CategoryPicker } from "@/modules/tasks/category-picker";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
 import { Modal } from "@/shared/ui/modal";
@@ -68,12 +69,7 @@ export function NewItemForm({ categories, onClose }: { categories: string[]; onC
           ))}
         </div>
         <input autoFocus className="field" placeholder="Name" aria-label="Name" value={draft.title} onChange={(e) => change({ title: e.target.value })} />
-        <input className="field" placeholder="Category" aria-label="Category" list="new-item-categories" value={draft.category} onChange={(e) => change({ category: e.target.value })} />
-        <datalist id="new-item-categories">
-          {categories.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
+        <CategoryPicker value={draft.category} categories={categories} className="" onPick={(category) => change({ category })} />
         {draft.kind === "task" && draft.steps.length > 0 && (
           <ol className="space-y-1" aria-label="Steps of the new task">
             {draft.steps.map((step, i) => (

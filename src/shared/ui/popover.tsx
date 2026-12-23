@@ -8,6 +8,7 @@ export function Popover({
   buttonClass,
   buttonContent,
   align = "left",
+  inFlow = false,
   open,
   onOpenChange,
   children,
@@ -16,6 +17,7 @@ export function Popover({
   buttonClass: string;
   buttonContent: ReactNode;
   align?: "left" | "right";
+  inFlow?: boolean; // opens in the page instead of floating, for places that would cut it off
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -24,7 +26,7 @@ export function Popover({
 
   useEffect(() => {
     if (!open) return;
-    const onPointer = (event: PointerEvent) => {
+    const onPointer = (event: Event) => {
       if (!root.current?.contains(event.target as Node)) onOpenChange(false);
     };
     const onKey = (event: KeyboardEvent) => {
@@ -33,13 +35,15 @@ export function Popover({
       event.stopPropagation();
       onOpenChange(false);
     };
-    document.addEventListener("pointerdown", onPointer);
+    // Closing a panel in the page moves what is below it, so that waits until the click has landed.
+    const outside = inFlow ? "click" : "pointerdown";
+    document.addEventListener(outside, onPointer);
     document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener(outside, onPointer);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [open, onOpenChange]);
+  }, [open, onOpenChange, inFlow]);
 
   return (
     <div ref={root} className="relative">
@@ -53,7 +57,9 @@ export function Popover({
       >
         {buttonContent}
       </button>
-      {open && <div className={`popover mt-2 ${align === "right" ? "right-0" : "left-0"}`}>{children}</div>}
+      {open && (
+        <div className={inFlow ? "mt-1 max-h-60 overflow-y-auto rounded-xl border border-line bg-surface p-1" : `popover mt-2 ${align === "right" ? "right-0" : "left-0"}`}>{children}</div>
+      )}
     </div>
   );
 }

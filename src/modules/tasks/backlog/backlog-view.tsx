@@ -2,6 +2,7 @@
 
 import { ArrowRightLeft, ChevronDown, ChevronRight, Plus, Search } from "lucide-react";
 import { useState } from "react";
+import { allCategories } from "@/modules/tasks/category-options";
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
 import { formatMinutes, PRESET_MINUTES } from "@/modules/tasks/domain/minutes";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
@@ -251,7 +252,7 @@ export function BacklogView() {
           </section>
         );
       })}
-      {adding && <NewItemForm categories={[...new Set(state.tasks.map((t) => t.category))].sort()} onClose={() => setAdding(false)} />}
+      {adding && <NewItemForm categories={allCategories(state.tasks)} onClose={() => setAdding(false)} />}
     </div>
   );
 }

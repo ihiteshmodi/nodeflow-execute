@@ -1,5 +1,6 @@
 import { looseStatus, projectStatus, stepStatus } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
+import { allCategories } from "@/modules/tasks/category-options";
 import { joinComments, newestFirst } from "@/modules/tasks/domain/comments";
 import { groupOf } from "@/modules/tasks/domain/groups";
 import { isLoose, mergedNotes } from "@/modules/tasks/domain/loose-step";
@@ -86,7 +87,7 @@ export function presentWindow(state: AppState, today: string, panel: { taskId: s
     links: content.links,
     taskTitle: task.title,
     category: task.category,
-    categories: [...new Set(state.tasks.map((t) => t.category))].sort(),
+    categories: allCategories(state.tasks),
     group: groupOf(task, state.extraCategories),
     status: step ? stepStatus(step) : isLoose(task) ? looseStatus(task) : projectStatus(task, state.tasks),
     reason: step ? stepReason : looseReason,

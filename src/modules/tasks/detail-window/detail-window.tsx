@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react";
 import { useState } from "react";
+import { CategoryPicker } from "@/modules/tasks/category-picker";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Modal } from "@/shared/ui/modal";
 import { Comments } from "./comments";
@@ -103,26 +104,20 @@ function Body({ view }: { view: WindowView }) {
       <DetailsColumn
         view={view}
         category={
-          <label className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-muted">Category</span>
-            <input
-              className="field w-44 py-1 text-xs"
-              list="window-categories"
-              value={values.category}
-              onChange={(e) => {
-                change({ category: e.target.value });
-                // Picking from the list saves at once; typing saves on leaving the box.
-                if (view.categories.includes(e.target.value)) void commit({ category: e.target.value });
-              }}
-              onBlur={() => void commit()}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            />
-            <datalist id="window-categories">
-              {view.categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </label>
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+            <span className="py-1.5 text-xs text-muted">Category</span>
+            <div className="w-52 min-w-0">
+              <CategoryPicker
+                value={values.category}
+                categories={view.categories}
+                className="py-1 text-xs"
+                onPick={(category) => {
+                  change({ category });
+                  void commit({ category });
+                }}
+              />
+            </div>
+          </div>
         }
       />
     </div>
