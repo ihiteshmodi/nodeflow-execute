@@ -125,6 +125,12 @@ export function createPomodoroTimer(deps: TimerDeps) {
       start();
       await ending;
     },
+    // Done before the time ran out: logged as completed, and on to what would have come next.
+    async finish() {
+      const { mode, startedAt } = store.get().timer;
+      if (mode === "break" || startedAt === null) return;
+      await endSession(mode === "focus" ? "break" : "focus", true);
+    },
     reset: () => endSession(store.get().timer.mode === "quick" ? "focus" : store.get().timer.mode, false),
     skip: () => endSession(store.get().timer.mode === "focus" ? "break" : "focus", false),
     async tick() {

@@ -22,6 +22,7 @@ export function presentPomodoro(timer: TimerState, now: number, fallback: Pomodo
     subtitle,
     canStart: timer.mode !== "focus" || target !== null,
     canQuick: !started,
+    canFinish: started && timer.mode !== "break",
     lengthOf: !started && timer.mode !== "quick" ? timer.mode : null, // which length the clock shows and may change
   };
 }

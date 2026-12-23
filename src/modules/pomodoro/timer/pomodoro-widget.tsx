@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Pause, Play, RotateCcw, SkipForward, Zap } from "lucide-react";
+import { ArrowLeftRight, Check, Pause, Play, RotateCcw, SkipForward, Zap } from "lucide-react";
 import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
@@ -99,25 +99,34 @@ export function PomodoroWidget() {
         {view.running ? <Pause size={14} /> : <Play size={14} />}
         {view.running ? "Pause" : view.started ? "Resume" : "Start"}
       </button>
+      {view.canFinish && (
+        <button type="button" className="btn-ghost" aria-label="Finish" title="Finish: done early, log this session as completed" onClick={() => void controller.finish()}>
+          <Check size={14} />
+          <span className="hidden 2xl:inline">Finish</span>
+        </button>
+      )}
       <button type="button" className="btn-icon" aria-label="Reset" title="Reset" onClick={() => void controller.reset()}>
         <RotateCcw size={16} />
       </button>
       <button type="button" className="btn-icon" aria-label="Skip" title="Skip" onClick={() => void controller.skip()}>
         <SkipForward size={16} />
       </button>
-      <button
-        type="button"
-        className="btn-ghost tabular-nums"
-        disabled={!view.canQuick}
-        title={`${quick} minute quick task`}
-        onClick={() => {
-          chime.prime();
-          controller.startQuick();
-        }}
-      >
-        <Zap size={14} />
-        {quick}:00
-      </button>
+      {/* The quick timer cannot start during a session, so it gives its room in the bar to "Finish". */}
+      {!view.canFinish && (
+        <button
+          type="button"
+          className="btn-ghost tabular-nums"
+          disabled={!view.canQuick}
+          title={`${quick} minute quick task`}
+          onClick={() => {
+            chime.prime();
+            controller.startQuick();
+          }}
+        >
+          <Zap size={14} />
+          {quick}:00
+        </button>
+      )}
     </div>
   );
 }
