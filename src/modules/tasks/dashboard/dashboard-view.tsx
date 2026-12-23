@@ -6,7 +6,7 @@ import { RoutinesSection } from "@/modules/execution/routines-today/routines-sec
 import { SizeButtons } from "@/modules/tasks/board-size/size-buttons";
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
 import { FocusButton } from "@/modules/tasks/focus-moment/focus-button";
-import { covers, veil } from "@/modules/tasks/focus-moment/focus-moment";
+import { covers, shownBoxes, veil } from "@/modules/tasks/focus-moment/focus-moment";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
 import { StepMap } from "@/modules/tasks/task-map/step-map";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
@@ -17,12 +17,14 @@ import { QuickWins } from "./quick-wins";
 
 export function DashboardView() {
   const { app, ui } = useApp();
-  const { filter, zoom, focus } = useStore(ui.store);
+  const { filter, zoom, focus, focusKind } = useStore(ui.store);
   const { state, today, now } = useAppView();
   const view = presentDashboard(state, today, now, filter);
   const [arranging, setArranging] = useState(false);
   const focusing = focus !== null;
-  const others = veil(focusing ? "blurred" : "clear"); // what belongs to no task on the left
+  const blurring = focusing && focusKind === "blur";
+  const boxes = shownBoxes(view.boxes, focus, focusKind);
+  const others = veil(blurring ? "blurred" : "clear"); // what belongs to no task on the left
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
@@ -58,12 +60,14 @@ export function DashboardView() {
               {focusing && view.boxes.length > 0 && !view.boxes.some((box) => covers(focus, box.id)) && (
                 <p className="text-sm text-muted">None of the ticked tasks is here. Press Exit focus to see everything.</p>
               )}
-              {view.boxes.map((box) => (
+              {boxes.map((box) => (
                 <TaskBox key={box.id} box={box} />
               ))}
-              <div {...others}>
-                <PickUp />
-              </div>
+              {(!focusing || blurring) && (
+                <div {...others}>
+                  <PickUp />
+                </div>
+              )}
               {(filter === "all" || view.quickWins.picked.length > 0) && (
                 <div {...others}>
                   <QuickWins wins={view.quickWins} filtered={filter !== "all"} />
@@ -115,10 +119,11 @@ export function DashboardView() {
 
 function TaskBox({ box }: { box: TaskBoxView }) {
   const { app, ui } = useApp();
-  const { focus, ticked } = useStore(ui.store);
-  const covered = focus !== null && covers(focus, box.id);
+  const { focus, ticked, focusKind } = useStore(ui.store);
+  const blurring = focus !== null && focusKind === "blur";
+  const covered = blurring && covers(focus, box.id);
   // An unticked task steps back whole; in a ticked one only the name stays clear.
-  const whole = veil(focus !== null && !covered ? "blurred" : "clear");
+  const whole = veil(blurring && !covered ? "blurred" : "clear");
   const extra = veil(covered ? "blurred" : "clear");
 
   return (

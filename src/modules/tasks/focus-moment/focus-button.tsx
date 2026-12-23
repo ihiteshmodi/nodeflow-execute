@@ -23,11 +23,16 @@ export function FocusButton({ tasks }: { tasks: { id: string }[] }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [on, ui]);
 
+  const kinds = <KindSwitch />;
+
   if (on) {
     return (
-      <button type="button" className="btn-done" title="Or press Esc" onClick={ui.endFocus}>
-        <EyeOff size={14} /> Exit focus
-      </button>
+      <>
+        <button type="button" className="btn-done" title="Or press Esc" onClick={ui.endFocus}>
+          <EyeOff size={14} /> Exit focus
+        </button>
+        {kinds}
+      </>
     );
   }
 
@@ -36,11 +41,39 @@ export function FocusButton({ tasks }: { tasks: { id: string }[] }) {
       <button type="button" className="btn-ghost" title="Focuses on the ticked tasks, or on all when none is ticked" onClick={() => ui.startFocus(chosen)}>
         <Eye size={14} /> Focus moment
       </button>
+      {kinds}
       {chosen.length > 0 && (
         <button type="button" className="btn-ghost" onClick={ui.clearTicks}>
           Clear selection
         </button>
       )}
     </>
+  );
+}
+
+const KINDS = [
+  ["blur", "Blur", "Blur everything except what to work on now"],
+  ["filter", "Filter", "Show only the ticked tasks and Quick wins"],
+] as const;
+
+function KindSwitch() {
+  const { ui } = useApp();
+  const { focusKind } = useStore(ui.store);
+
+  return (
+    <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Kind of focus">
+      {KINDS.map(([kind, label, title]) => (
+        <button
+          key={kind}
+          type="button"
+          aria-pressed={focusKind === kind}
+          title={title}
+          className={`cursor-pointer rounded-md px-2.5 py-1 text-xs ${focusKind === kind ? "bg-done font-medium text-black" : "text-muted hover:text-ink"}`}
+          onClick={() => ui.setFocusKind(kind)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

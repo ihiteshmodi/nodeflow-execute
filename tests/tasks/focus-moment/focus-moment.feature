@@ -45,6 +45,30 @@ Feature: Focus moment
     When "Focus moment" is pressed
     Then every task on the board is covered
 
+  Scenario: Filter shows only the ticked tasks
+    Given "Trip" is ticked and "Filter" is picked
+    When "Focus moment" is pressed
+    Then "Trip" and Quick wins are on the board, and "Job Hunt" is not
+    And nothing is blurred
+    And "Pick up a task" is not shown
+
+  Scenario: Filter with nothing ticked
+    Given no task is ticked and "Filter" is picked
+    When "Focus moment" is pressed
+    Then every task is shown
+
+  Scenario: Flip between Blur and Filter while it is on
+    Given Focus moment is on with "Trip" ticked and "Blur" picked
+    When "Filter" is picked
+    Then "Job Hunt" goes, instead of being blurred
+    When it is ended
+    Then every task is back
+
+  Scenario: The pick is remembered
+    Given "Filter" was picked
+    When the app is opened again
+    Then "Filter" is still picked
+
   Scenario: Done moves the clear card on
     Given Focus moment is on
     When "Follow up" is marked done

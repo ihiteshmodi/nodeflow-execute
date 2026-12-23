@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
-import { cardClarity, covers, tickedOnBoard } from "@/modules/tasks/focus-moment/focus-moment";
+import { cardClarity, covers, shownBoxes, tickedOnBoard, type FocusKind } from "@/modules/tasks/focus-moment/focus-moment";
 import { createUiStore } from "@/shared/client/ui-store";
 import { memory } from "../memory";
 import { world } from "../world";
@@ -133,6 +133,30 @@ describe("Focus moment", () => {
     app.act({ type: "task.putBack", taskId: trip });
 
     expect(tickedOnBoard([trip], board())).toEqual([]);
+  });
+
+  it.each<[string, FocusKind, string[] | null, string[]]>([
+    ["filter, one ticked", "filter", ["Trip"], ["Trip"]],
+    ["filter, none ticked", "filter", [], ["Job Hunt", "Trip"]],
+    ["filter, off", "filter", null, ["Job Hunt", "Trip"]],
+    ["blur, one ticked", "blur", ["Trip"], ["Job Hunt", "Trip"]],
+  ])("keeps the right tasks on the board for %s", (_case, kind, ticked, shown) => {
+    const boxes = presentDashboard(app.state, "2026-12-22", 0).boxes;
+    const focus = ticked && ticked.map((title) => app.task(title).id);
+
+    expect(shownBoxes(boxes, focus, kind).map((b) => b.title)).toEqual(shown);
+  });
+
+  it("starts as Blur and remembers the pick after the app is opened again", () => {
+    const saved = memory();
+    const ui = createUiStore(saved);
+    expect(ui.store.get().focusKind).toBe("blur");
+
+    ui.setFocusKind("filter");
+    const reopened = createUiStore(saved);
+    reopened.restore();
+
+    expect(reopened.store.get().focusKind).toBe("filter");
   });
 
   it("stays on after the app is opened again, until it is ended", () => {

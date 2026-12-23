@@ -1,4 +1,5 @@
 import type { DashboardFilter } from "@/modules/tasks/dashboard/dashboard-presenter";
+import type { FocusKind } from "@/modules/tasks/focus-moment/focus-moment";
 import type { GroupFilter } from "@/modules/tasks/domain/groups";
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import { createObservable } from "./observable";
@@ -23,13 +24,14 @@ export interface UiSnapshot {
   focus: string[] | null; // Focus moment: the ticked tasks, none meaning all; null when it is off
   ticked: string[]; // the tasks ticked on their cards for Focus moment
   needsEarlier: boolean; // how "Needs earlier steps done" was left when a step was last added
+  focusKind: FocusKind;
 }
 
 export const ZOOM = { min: 70, max: 150, step: 10 };
 
-export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, history: [], routineEditor: null, zoom: 100, focus: null, ticked: [], needsEarlier: false };
+export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, history: [], routineEditor: null, zoom: 100, focus: null, ticked: [], needsEarlier: false, focusKind: "blur" };
 
-type Remembered = "group" | "zoom" | "focus" | "ticked" | "needsEarlier";
+type Remembered = "group" | "zoom" | "focus" | "ticked" | "needsEarlier" | "focusKind";
 
 export interface UiMemory {
   load: (key: Remembered) => unknown;
@@ -71,6 +73,7 @@ export function createUiStore(memory: UiMemory = forgetful) {
     },
     clearTicks: () => keep("ticked", []),
     setNeedsEarlier: (on: boolean) => keep("needsEarlier", on),
+    setFocusKind: (kind: FocusKind) => keep("focusKind", kind),
     startFocus: (ticked: string[]) => keep("focus", ticked),
     endFocus: () => keep("focus", null),
     // Called in the browser only, after the first render.
@@ -85,6 +88,8 @@ export function createUiStore(memory: UiMemory = forgetful) {
       if (Array.isArray(ticked)) patch({ ticked: ids(ticked) });
       const needsEarlier = memory.load("needsEarlier");
       if (typeof needsEarlier === "boolean") patch({ needsEarlier });
+      const focusKind = memory.load("focusKind");
+      if (focusKind === "blur" || focusKind === "filter") patch({ focusKind });
     },
     openPanel,
     // Opened from inside the window that is showing.

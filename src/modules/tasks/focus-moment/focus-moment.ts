@@ -8,6 +8,12 @@ export const veil = (clarity: Clarity) => ({
   inert: clarity !== "clear",
 });
 
+// Blur keeps every task and veils the rest; filter leaves only the ticked ones on the board.
+export type FocusKind = "blur" | "filter";
+
+export const shownBoxes = <T extends { id: string }>(boxes: T[], focus: string[] | null, kind: FocusKind) =>
+  focus !== null && kind === "filter" ? boxes.filter((box) => covers(focus, box.id)) : boxes;
+
 // Nothing ticked means every task.
 export const covers = (ticked: string[], taskId: string) => !ticked.length || ticked.includes(taskId);
 
