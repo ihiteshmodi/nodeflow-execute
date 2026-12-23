@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildState } from "@/modules/state/test-support";
 import type { AppState } from "@/modules/state/app-state";
-import { readyTargets, resolveTarget } from "./targets";
+import { matchingTargets, readyTargets, resolveTarget } from "./targets";
 
 const TODAY = "2026-12-22";
 
@@ -41,5 +41,16 @@ describe("pomodoro targets", () => {
     const draft = readyTargets(state, TODAY)[1];
     expect(resolveTarget(state, TODAY, draft)?.label).toBe("Draft");
     expect(resolveTarget(state, TODAY, { ...draft, key: "gone" })?.label).toBe("Gym bag");
+  });
+
+  it.each<[string, string[]]>([
+    ["dra", ["Draft"]],
+    ["blog", ["Draft"]],
+    ["  GYM ", ["Gym bag"]],
+    ["routine", ["Serum"]],
+    ["", ["Gym bag", "Draft", "Serum"]],
+    ["laundry", []],
+  ])("narrows the list to what matches %j by step or task name", (typed, labels) => {
+    expect(matchingTargets(readyTargets(state, TODAY), typed).map((t) => t.label)).toEqual(labels);
   });
 });

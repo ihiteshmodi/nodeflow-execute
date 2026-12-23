@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { presentPomodoro } from "./pomodoro-presenter";
-import { freeTarget, readyTargets, resolveTarget } from "./targets";
+import { freeTarget, matchingTargets, readyTargets, resolveTarget } from "./targets";
 import type { PomodoroTarget } from "./timer";
 
 export function PomodoroWidget() {
@@ -18,6 +18,7 @@ export function PomodoroWidget() {
   const fallback = ready ? resolveTarget(state, routineDay, timer.target) : timer.target;
   const view = presentPomodoro(timer, now, fallback);
   const targets = ready ? readyTargets(state, routineDay) : [];
+  const matches = matchingTargets(targets, name);
   const categories = [...new Set(state.tasks.map((t) => t.category))].sort();
   const { quick } = state.settings.durations;
 
@@ -29,6 +30,7 @@ export function PomodoroWidget() {
 
   function attach(target: PomodoroTarget) {
     controller.attach(target);
+    setName("");
     setPicking(false);
   }
 
@@ -58,12 +60,10 @@ export function PomodoroWidget() {
           onSubmit={(event) => {
             event.preventDefault();
             const target = freeTarget(name, category);
-            if (!target) return;
-            attach(target);
-            setName("");
+            if (target) attach(target);
           }}
         >
-          <input autoFocus className="field" placeholder="Something else: type a name" aria-label="Name of other work" value={name} onChange={(e) => setName(e.target.value)} />
+          <input autoFocus className="field" placeholder="Search steps, or type a new name" aria-label="Search steps, or name other work" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="flex gap-1.5">
             <select className="field" aria-label="Category (optional)" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">No category</option>
@@ -79,7 +79,8 @@ export function PomodoroWidget() {
           </div>
         </form>
         {targets.length === 0 && <p className="px-3 py-2 text-sm text-muted">No picked-up steps yet.</p>}
-        {targets.map((target) => (
+        {targets.length > 0 && matches.length === 0 && <p className="px-3 py-2 text-sm text-muted">No step matches. “Use” times it as new work.</p>}
+        {matches.map((target) => (
           <button key={target.key} type="button" className="popover-item" onClick={() => attach(target)}>
             <span>{target.label}</span>
             <span className="text-xs text-muted">{target.taskName ?? "Routine"}</span>

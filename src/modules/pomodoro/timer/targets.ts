@@ -37,6 +37,12 @@ export function readyTargets(state: AppState, today: string): PomodoroTarget[] {
   return [...pickedTasks(state).flatMap(taskTargets), ...routineSteps];
 }
 
+// The steps to offer for what has been typed, matched on the two lines each one shows.
+export function matchingTargets(targets: PomodoroTarget[], typed: string) {
+  const wanted = typed.trim().toLowerCase();
+  return targets.filter((t) => `${t.label} ${t.taskName ?? "Routine"}`.toLowerCase().includes(wanted));
+}
+
 // What was attached while it can still be worked on, otherwise the next step of a starred task.
 export function resolveTarget(state: AppState, today: string, chosen: PomodoroTarget | null): PomodoroTarget | null {
   if (chosen?.itemType === "free") return chosen;
