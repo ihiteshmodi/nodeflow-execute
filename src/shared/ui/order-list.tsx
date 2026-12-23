@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical, Star } from "lucide-react";
 
 export function OrderToggle({ on, label, text, onToggle }: { on: boolean; label: string; text?: string; onToggle: () => void }) {
   return (
@@ -22,11 +22,13 @@ export function OrderList({
   label,
   items,
   onSwap,
+  onStar,
 }: {
   kind: string; // keeps a row of one list from being dropped on another
   label: string;
-  items: { id: string; title: string; note?: string; section?: string }[]; // rows only trade places within a section
+  items: { id: string; title: string; note?: string; section?: string; starred?: boolean }[]; // rows only trade places within a section
   onSwap: (id: string, withId: string) => void;
+  onStar?: (id: string, starred: boolean) => void; // only lists whose items can be starred have the button
 }) {
   const dragType = `application/x-nodeflow-${kind}`;
 
@@ -46,6 +48,18 @@ export function OrderList({
           }}
         >
           <GripVertical size={14} className="shrink-0 text-muted" />
+          {onStar && (
+            <button
+              type="button"
+              className={`btn-icon p-1 ${item.starred ? "text-done" : ""}`}
+              aria-pressed={item.starred}
+              aria-label={`Star ${item.title}`}
+              title="Top priority"
+              onClick={() => onStar(item.id, !item.starred)}
+            >
+              <Star size={14} fill={item.starred ? "currentColor" : "none"} />
+            </button>
+          )}
           <span className="min-w-0 flex-1 break-words">{item.title}</span>
           {item.note && <span className="text-xs text-muted">{item.note}</span>}
           <button type="button" className="btn-icon p-1" aria-label={`Move ${item.title} up`} disabled={i === 0 || items[i - 1].section !== item.section} onClick={() => onSwap(item.id, items[i - 1].id)}>

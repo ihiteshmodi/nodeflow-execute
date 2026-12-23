@@ -97,6 +97,13 @@ Feature: Backlog and dashboard
     When it is starred
     Then its box is shown first
 
+  Scenario: Star and unstar from the Reorder list
+    Given "Gym bag", "Call the bank" and "Update CV" are picked up and "Reorder" is open
+    When the ★ beside "Update CV" is pressed
+    Then "Update CV" is starred and listed first
+    When it is pressed again
+    Then "Update CV" is no longer starred
+
   Scenario: Put the boxes in your own order
     Given "Gym bag", "Call the bank" and "Update CV" are picked up
     When "Update CV" is moved above "Gym bag"

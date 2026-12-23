@@ -176,7 +176,7 @@ export function presentDashboard(state: AppState, today: string, now: number, fi
   return {
     order: onBoard
       .filter((t) => !alone.has(t.id))
-      .map(({ id, title, starred }) => ({ id, title, section: starred ? "starred" : "other", ...(starred && { note: "★ starred" }) })),
+      .map(({ id, title, starred }) => ({ id, title, starred, section: starred ? "starred" : "other" })),
     quickWins: {
       picked: quickest(onBoard.filter((t) => alone.has(t.id) && matching.has(t.id)), today),
       all: quickest(inFocus, today),

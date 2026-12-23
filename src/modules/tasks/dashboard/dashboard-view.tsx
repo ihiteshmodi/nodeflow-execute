@@ -46,6 +46,7 @@ export function DashboardView() {
               label="Task order"
               items={view.order}
               onSwap={(taskId, withId) => void app.dispatch({ type: "task.swap", taskId, withId })}
+              onStar={(taskId, starred) => void app.dispatch({ type: "task.star", taskId, starred })}
             />
           ) : (
             <>

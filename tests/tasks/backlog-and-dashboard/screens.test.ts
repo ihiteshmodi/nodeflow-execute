@@ -102,6 +102,21 @@ describe("dashboard", () => {
     expect(titles(app)[0]).toBe("Update CV");
   });
 
+  it("tells the Reorder list which tasks are starred, so each can be starred or unstarred there", () => {
+    const { app } = board();
+    const press = (title: string) => {
+      const row = dashboard(app).order.find((t) => t.title === title)!;
+      app.act({ type: "task.star", taskId: row.id, starred: !row.starred });
+    };
+    const listed = () => dashboard(app).order.map((t) => [t.title, t.starred]);
+
+    press("Update CV");
+    expect(listed()).toEqual([["Update CV", true], ["Gym bag", false], ["Call the bank", false]]);
+
+    press("Update CV");
+    expect(listed()).toEqual([["Update CV", false], ["Gym bag", false], ["Call the bank", false]]);
+  });
+
   it("orders starred boxes among themselves", () => {
     const { app, swap } = board();
     app.act({ type: "task.star", taskId: app.task("Gym bag").id, starred: true });
