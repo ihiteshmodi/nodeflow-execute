@@ -74,6 +74,8 @@ export function describe(before: AppState, after: AppState, action: Action): str
       return `Edited a comment on "${task?.title}"`;
     case "task.deleteComment":
       return `Deleted a comment on "${task?.title}"`;
+    case "task.fromStep":
+      return `Made "${task?.title}" a task`;
     case "task.pickUp":
       return `Picked up "${task?.title}"`;
     case "task.star":

@@ -27,6 +27,7 @@ export interface Step {
 export interface Task {
   id: string;
   title: string;
+  isTask?: true; // the user called it a task, so it stays one with no steps of its own
   category: string;
   group?: Group; // set only when it differs from its category's
   section?: string;

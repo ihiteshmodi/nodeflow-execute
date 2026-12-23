@@ -15,10 +15,13 @@ export interface DraftStep {
   from?: string | null; // the task it is in now
 }
 
+export type ItemKind = "task" | "step";
+
 export interface NewItemDraft {
+  kind?: ItemKind | null; // null until the person picks one
   title: string;
   category: string;
-  steps: DraftStep[]; // any makes it a task
+  steps: DraftStep[]; // only for a task
   when: When;
   date: string; // used when `when` is "pick"
   repeat: RepeatOption;
@@ -63,13 +66,17 @@ export const needsDays = ({ repeat, days }: Pick<NewItemDraft, "repeat" | "days"
 export const dateFor = (when: When, date: string, today: string) =>
   when === "today" ? today : when === "tomorrow" ? addDays(today, 1) : when === "pick" ? date || null : null;
 
+// A typed name is enough once the person has said what it is.
+export const canAdd = (draft: NewItemDraft) => Boolean(draft.title.trim() && draft.kind) && !needsDays(draft);
+
 export function newItem(draft: NewItemDraft, today: string): Action {
-  const { title, category, days, monthDay } = draft;
+  const { kind, title, category, days, monthDay } = draft;
   return {
     type: "task.add",
+    ...(kind && { kind }),
     title,
     category,
-    steps: draft.steps.map((step) => step.ref ?? step.title),
+    steps: kind === "step" ? [] : draft.steps.map((step) => step.ref ?? step.title),
     scheduledFor: dateFor(draft.when, draft.date, today),
     repeat: repeatRule(draft.repeat, { days, monthDay }, today),
   };

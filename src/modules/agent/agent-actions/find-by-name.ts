@@ -1,5 +1,6 @@
 import type { AppState, Routine } from "@/modules/state/app-state";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
+import { isOwnStep } from "@/modules/tasks/domain/nesting";
 import type { Step, Task } from "@/modules/tasks/domain/task";
 import { ActionError } from "@/shared/errors/action-error";
 
@@ -20,7 +21,7 @@ export interface Item {
 }
 
 // A task that is still only its own step counts as one thing, not two with the same name.
-export const namesake = (task: Task) => (task.steps.length === 1 && task.steps[0].title === task.title ? task.steps[0] : null);
+export const namesake = (task: Task) => (isOwnStep(task) ? task.steps[0] : null);
 
 interface Candidate<T> {
   value: T;

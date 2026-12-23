@@ -222,7 +222,7 @@ function putUnder(view: StateView, args: Args, apply: Apply) {
 
   for (const { task, step } of sources) {
     if (task.id === target?.id) throw new ActionError(`"${step?.title ?? task.title}" is already part of "${target.title}"`);
-    if (!step && task.steps.length && !namesake(task)) {
+    if (!step && !isLoose(task) && !namesake(task)) {
       throw new ActionError(`"${task.title}" is a task with its own steps. Name the steps to move.`);
     }
   }

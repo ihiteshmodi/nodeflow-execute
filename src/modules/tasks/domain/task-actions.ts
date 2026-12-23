@@ -4,7 +4,7 @@ import { ActionError } from "@/shared/errors/action-error";
 import { parseTitle, schedule } from "./schedule";
 import { categoryGroup, type Group } from "./groups";
 import { arrange, boardOrder, onBoard } from "./board";
-import { holdsTasks, isCard, parentOf, requireNesting } from "./nesting";
+import { holdsTasks, isCard, isOwnStep, parentOf, requireNesting } from "./nesting";
 import { asLoose, blankStep, isLoose, stuckFields, withOwnStep } from "./loose-step";
 import { joinComments, withComments, type Comment } from "./comments";
 import * as graph from "./step-graph";
@@ -30,7 +30,8 @@ export type StepRef = { taskId: string; stepId: string | null };
 export type TaskAction =
   // `steps` makes it a task, done in the order given.
   // A step given by reference already exists, and moves into the new task.
-  | { type: "task.add"; title: string; category: string; details?: string; steps?: (string | StepRef)[]; scheduledFor?: string | null; repeat?: Recurrence | null }
+  | { type: "task.add"; kind?: "task" | "step"; title: string; category: string; details?: string; steps?: (string | StepRef)[]; scheduledFor?: string | null; repeat?: Recurrence | null }
+  | ({ type: "task.fromStep" } & OnTask)
   | ({ type: "task.update"; title: string; category: string; details: string; links: string[] } & OnTask)
   | ({ type: "task.schedule"; scheduledFor: string | null; repeat: Recurrence | null } & OnTask)
   | ({ type: "task.delete" } & OnTask)
@@ -154,6 +155,7 @@ function lift(tasks: Task[], sourceId: string, stepId: string | null, ctx: TaskC
   const source = asLoose(find(tasks, sourceId));
   let step: Step;
   let remaining: Step[] = [];
+  let stays = false;
   if (isLoose(source)) {
     if (source.doneOn) throw new ActionError(`"${source.title}" is already finished`);
     step = withOwnStep(source, ctx.newId()).steps[0];
@@ -161,10 +163,11 @@ function lift(tasks: Task[], sourceId: string, stepId: string | null, ctx: TaskC
     const found = graph.requireStep(source.steps, stepId!);
     step = { ...found, category: found.category ?? source.category };
     remaining = graph.deleteStep(source.steps, found.id);
-    if (!remaining.length) step = { ...step, ...withComments(joinComments(source.comments, found.comments)) };
+    stays = remaining.length > 0 || Boolean(source.isTask);
+    if (!stays) step = { ...step, ...withComments(joinComments(source.comments, found.comments)) };
   }
-  const rest = remaining.length ? replace(tasks, withSteps(source, remaining, ctx.today)) : tasks.filter((t) => t.id !== source.id);
-  return { step, rest, sources: remaining.length ? [] : source.sources, group: source.group };
+  const rest = stays ? replace(tasks, withSteps(source, remaining, ctx.today)) : tasks.filter((t) => t.id !== source.id);
+  return { step, rest, sources: stays ? [] : source.sources, group: source.group };
 }
 
 // Moves a loose step, a step of another task, or a whole task (as one card) into a task.
@@ -192,6 +195,7 @@ function take(tasks: Task[], action: Extract<TaskAction, { type: "step.take" }>,
 // A new task, from typed step names and from steps that already exist, in the order given.
 function add(tasks: Task[], action: Extract<TaskAction, { type: "task.add" }>, ctx: TaskContext): Task[] {
   const entries = action.steps ?? [];
+  if (action.kind === "step" && entries.length) throw new ActionError("A step has no steps of its own");
   const gathering = entries.some((entry) => typeof entry !== "string");
   // A name typed while gathering existing steps stands as it is; otherwise a day word at its end dates the task.
   const typed = named(action.title, "A task");
@@ -233,6 +237,7 @@ function add(tasks: Task[], action: Extract<TaskAction, { type: "task.add" }>, c
     steps,
     sources,
     details: action.details?.trim() ?? "",
+    ...(action.kind === "task" && { isTask: true }),
   };
   return [...rest, made];
 }
@@ -241,7 +246,7 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
   const source = find(tasks, taskId);
   const step = graph.requireStep(source.steps, stepId);
   const remaining = graph.deleteStep(source.steps, stepId);
-  const kept = remaining.length ? [withSteps(source, remaining, ctx.today)] : [];
+  const kept = remaining.length || source.isTask ? [withSteps(source, remaining, ctx.today)] : [];
   // The task behind a card already stands on its own.
   if (isCard(step)) return tasks.flatMap((t) => (t.id === source.id ? kept : [t]));
   const entry: Task = {
@@ -251,10 +256,10 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
     details: step.details,
     links: step.links,
     // When the task goes with its last step, what was said about the task goes along.
-    ...withComments(joinComments(remaining.length ? undefined : source.comments, step.comments)),
+    ...withComments(joinComments(kept.length ? undefined : source.comments, step.comments)),
     doneOn: step.state === "done" ? ctx.today : null,
     ...stuckFields(step),
-    sources: remaining.length ? [] : source.sources,
+    sources: kept.length ? [] : source.sources,
   };
   return tasks.flatMap((t) => (t.id === source.id ? [...kept, entry] : [t]));
 }
@@ -453,6 +458,13 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
       const ready = isLoose(task) ? withOwnStep(task, ctx.newId()) : task;
       return { ...ready, pickedOn: today, lastTouchedOn: today };
     }
+    case "task.fromStep": {
+      // A step picked up on its own is stored with one step of its own name, which folds back first.
+      const item = asLoose(task);
+      if (!isLoose(item)) throw new ActionError(`"${task.title}" is already a task`);
+      if (item.waiting || item.blocked) throw new ActionError("Set it to Open first");
+      return { ...item, isTask: true, lastTouchedOn: today };
+    }
     case "task.putBack":
       picked();
       return asLoose(touched({ pickedOn: null, starred: false }));
@@ -498,7 +510,7 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
       const previous = graph.requireStep(task.steps, action.stepId);
       const changes = { title: named(action.title, "A step"), details: action.details.trim(), links: webLinks(action.links) };
       // The only step of a one-step task carries its name, so renaming it renames both.
-      const own = task.steps.length === 1 && previous.title === task.title;
+      const own = isOwnStep(task, previous.title);
       return touched({ ...(own && { title: changes.title }), steps: task.steps.map((s) => (s.id === action.stepId ? { ...s, ...changes } : s)) });
     }
     case "step.wait":
@@ -533,7 +545,7 @@ function mirrorCards(tasks: Task[], ctx: TaskContext): Task[] {
       steps = graph.mirrorStep(steps, card.id, child.title, child.doneOn ? ctx.now : null);
       if (child.lastTouchedOn > touchedOn) touchedOn = child.lastTouchedOn;
     }
-    if (!steps.length) return [];
+    if (!steps.length && !task.isTask) return [];
     if (steps !== task.steps) return [withSteps(task, steps, ctx.today)];
     return [touchedOn === task.lastTouchedOn ? task : { ...task, lastTouchedOn: touchedOn }];
   });
@@ -542,7 +554,8 @@ function mirrorCards(tasks: Task[], ctx: TaskContext): Task[] {
 // Ticks everything that is still open inside a task.
 function finishInside(tasks: Task[], task: Task, ctx: TaskContext): Task[] {
   if (task.doneOn) return tasks;
-  if (isLoose(task)) return replace(tasks, complete(task, ctx.today));
+  // With no steps to tick, the task itself is finished.
+  if (!task.steps.length) return replace(tasks, complete(task, ctx.today));
   const steps = task.steps.reduce((next, step) => graph.finishStep(next, step.id, ctx.now), task.steps);
   return replace(tasks, withSteps(task, steps, ctx.today));
 }

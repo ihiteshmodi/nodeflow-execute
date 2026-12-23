@@ -1,7 +1,8 @@
 import { joinComments, withComments } from "./comments";
 import type { Step, Task } from "./task";
 
-export const isLoose = (task: Task) => task.steps.length === 0;
+// A step in no task. A task with no steps yet is not one.
+export const isLoose = (task: Task) => !task.isTask && task.steps.length === 0;
 
 export const blankStep = (id: string, title: string, details = "", links: string[] = []): Step => ({
   id,
@@ -41,7 +42,7 @@ export const mergedNotes = (task: Pick<Task, "details" | "links">, step: Step) =
 // The reverse, for a task that is still nothing more than its one untouched step.
 export function asLoose(task: Task): Task {
   const [step, ...others] = task.steps;
-  if (!step || others.length || step.title !== task.title || step.state === "done" || step.state === "locked") return task;
+  if (task.isTask || !step || others.length || step.title !== task.title || step.state === "done" || step.state === "locked") return task;
   return {
     ...task,
     ...stuckFields(step),

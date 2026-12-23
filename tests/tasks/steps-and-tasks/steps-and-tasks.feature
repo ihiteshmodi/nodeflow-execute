@@ -19,8 +19,8 @@ Feature: Steps and tasks
     When "Buy latch" is made into the task "Gate latch"
     Then "Gate latch" has 1 step
 
-  Scenario: A task needs at least one step
-    When a task "Fix the gate" is created with no steps
+  Scenario: Making a task out of steps needs at least one
+    When a task "Fix the gate" is made from no steps
     Then it is refused
 
   Scenario: A step belongs to one task only

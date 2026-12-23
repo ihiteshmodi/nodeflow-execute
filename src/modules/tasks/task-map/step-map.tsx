@@ -269,7 +269,7 @@ function StepCard({
         {inner && (
           <>
             <div className="my-1 h-1 overflow-hidden rounded-full bg-line">
-              <div className="h-full bg-done" style={{ width: `${(inner.done / inner.total) * 100}%` }} />
+              <div className="h-full bg-done" style={{ width: `${inner.total ? (inner.done / inner.total) * 100 : 0}%` }} />
             </div>
             <div className="text-xs text-muted">
               {inner.done} of {inner.total} · {expanded ? "close" : "open"}

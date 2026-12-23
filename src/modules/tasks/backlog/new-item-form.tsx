@@ -5,10 +5,14 @@ import { useRef, useState } from "react";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
 import { Modal } from "@/shared/ui/modal";
-import { existingSteps, needsDays, newItem, stepFor, type DraftStep, type NewItemDraft } from "./new-item";
+import { canAdd, existingSteps, needsDays, newItem, stepFor, type DraftStep, type NewItemDraft } from "./new-item";
 import { REPEAT_OPTIONS, type RepeatOption } from "./repeat-options";
 
-const EMPTY: NewItemDraft = { title: "", category: "", steps: [], when: null, date: "", repeat: "none", days: [], monthDay: 1 };
+const EMPTY: NewItemDraft = { kind: null, title: "", category: "", steps: [], when: null, date: "", repeat: "none", days: [], monthDay: 1 };
+const KINDS = [
+  ["task", "Task", "Can hold steps"],
+  ["step", "Step", "One small thing"],
+] as const;
 
 export function NewItemForm({ categories, onClose }: { categories: string[]; onClose: () => void }) {
   const { app } = useApp();
@@ -34,7 +38,7 @@ export function NewItemForm({ categories, onClose }: { categories: string[]; onC
   }
 
   async function add() {
-    if (!draft.title.trim() || missingDay) return;
+    if (!canAdd(draft)) return;
     // What is still in the step box counts too.
     if (await app.dispatch(newItem({ ...draft, steps: withSteps([typed]) }, today))) onClose();
   }
@@ -49,6 +53,20 @@ export function NewItemForm({ categories, onClose }: { categories: string[]; onC
         }}
       >
         <h2 className="font-semibold">New task or step</h2>
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Task or step">
+          {KINDS.map(([kind, label, hint]) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={draft.kind === kind}
+              className={`cursor-pointer rounded-lg border px-3 py-2 text-left text-sm ${draft.kind === kind ? "border-done bg-done/15 text-done" : "border-line hover:border-muted"}`}
+              onClick={() => change({ kind })}
+            >
+              <span className="block font-medium">{label}</span>
+              <span className="block text-xs text-muted">{hint}</span>
+            </button>
+          ))}
+        </div>
         <input autoFocus className="field" placeholder="Name" aria-label="Name" value={draft.title} onChange={(e) => change({ title: e.target.value })} />
         <input className="field" placeholder="Category" aria-label="Category" list="new-item-categories" value={draft.category} onChange={(e) => change({ category: e.target.value })} />
         <datalist id="new-item-categories">
@@ -56,7 +74,7 @@ export function NewItemForm({ categories, onClose }: { categories: string[]; onC
             <option key={c} value={c} />
           ))}
         </datalist>
-        {draft.steps.length > 0 && (
+        {draft.kind === "task" && draft.steps.length > 0 && (
           <ol className="space-y-1" aria-label="Steps of the new task">
             {draft.steps.map((step, i) => (
               <li key={i} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-sm">
@@ -72,27 +90,29 @@ export function NewItemForm({ categories, onClose }: { categories: string[]; onC
             ))}
           </ol>
         )}
-        <input
-          ref={stepBox}
-          className="field"
-          aria-label="Add a step"
-          placeholder="Steps (optional): type, then Enter. Any step makes a task."
-          autoComplete="off"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            addSteps(withSteps([typed]));
-          }}
-          onPaste={(e) => {
-            const text = e.clipboardData.getData("text");
-            if (!text.includes("\n")) return;
-            e.preventDefault();
-            addSteps(withSteps((typed + text).split("\n")));
-          }}
-        />
-        {offered.length > 0 && (
+        {draft.kind === "task" && (
+          <input
+            ref={stepBox}
+            className="field"
+            aria-label="Add a step"
+            placeholder="Steps (optional): type, then Enter"
+            autoComplete="off"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              addSteps(withSteps([typed]));
+            }}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData("text");
+              if (!text.includes("\n")) return;
+              e.preventDefault();
+              addSteps(withSteps((typed + text).split("\n")));
+            }}
+          />
+        )}
+        {draft.kind === "task" && offered.length > 0 && (
           <ul className="max-h-48 overflow-y-auto rounded-lg border border-line p-1" aria-label="Steps that already exist">
             {offered.map((step) => (
               <li key={`${step.ref.taskId}:${step.ref.stepId}`}>
@@ -158,7 +178,7 @@ export function NewItemForm({ categories, onClose }: { categories: string[]; onC
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn-done" disabled={!draft.title.trim() || missingDay}>
+          <button type="submit" className="btn-done" disabled={!canAdd(draft)} title={draft.kind ? undefined : "Pick Task or Step first"}>
             Add
           </button>
         </div>

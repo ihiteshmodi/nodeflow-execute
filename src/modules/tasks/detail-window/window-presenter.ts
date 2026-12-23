@@ -3,7 +3,7 @@ import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
 import { joinComments, newestFirst } from "@/modules/tasks/domain/comments";
 import { groupOf } from "@/modules/tasks/domain/groups";
 import { isLoose, mergedNotes } from "@/modules/tasks/domain/loose-step";
-import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
+import { isCard, isOwnStep, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { placesOf } from "@/modules/tasks/domain/places";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
 import type { Step, StepState, Task } from "@/modules/tasks/domain/task";
@@ -154,7 +154,7 @@ export function itemActions(state: AppState, taskId: string, stepId: string | nu
   const task = state.tasks.find((t) => t.id === taskId)!;
   if (!stepId) return [{ type: "task.update", taskId, ...fields }];
   const { title, details, links, category } = fields;
-  const own = task.steps.length === 1 && task.steps[0].title === task.title;
+  const own = isOwnStep(task);
   const actions: Action[] = [];
   const rewritten = pendingSave(saved, { title, details, links }) !== null;
   if (rewritten) actions.push({ type: "step.update", taskId, stepId, title, details, links });

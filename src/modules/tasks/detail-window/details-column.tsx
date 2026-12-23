@@ -45,6 +45,11 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
               Reopen
             </button>
           )}
+          {!view.done && view.steps.length === 0 && (
+            <button type="button" className="btn-done py-0.5 text-xs" onClick={() => void app.dispatch({ type: "task.finish", taskId })}>
+              Mark done
+            </button>
+          )}
         </Setting>
       ) : (
         <Status view={view} />
@@ -88,6 +93,13 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
         </Setting>
       )}
       {isStep && <StepLinks view={view} />}
+      {mode === "single" && !view.done && (
+        <Setting label="Type">
+          <button type="button" className="btn-ghost py-0.5 text-xs" title="It can then hold steps of its own" onClick={() => void app.dispatch({ type: "task.fromStep", taskId })}>
+            Make it a task
+          </button>
+        </Setting>
+      )}
       {mode !== "task" && !view.done && view.status !== "done" && <MoveToTask view={view} />}
 
       {view.section && !isStep && <p className="text-xs break-words text-muted">From section: {view.section}</p>}

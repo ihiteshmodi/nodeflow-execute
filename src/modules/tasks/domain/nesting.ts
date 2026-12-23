@@ -8,7 +8,8 @@ export const holdsTasks = (task: Task) => task.steps.some(isCard);
 export const parentOf = (tasks: Task[], childId: string) => tasks.find((t) => t.steps.some((s) => s.subtaskId === childId));
 
 // A task picked up on its own is named after its only step, and counts as that step.
-export const isProject = (task: Task) => !isLoose(task) && !(task.steps.length === 1 && task.steps[0].title === task.title);
+export const isOwnStep = (task: Task, title = task.title) => !task.isTask && task.steps.length === 1 && task.steps[0].title === title;
+export const isProject = (task: Task) => !isLoose(task) && !isOwnStep(task);
 
 export function requireNesting(tasks: Task[], parent: Task, child: Task): void {
   const holder = parentOf(tasks, child.id);

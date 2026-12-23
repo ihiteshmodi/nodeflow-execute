@@ -8,11 +8,11 @@ Feature: A calm backlog page
     Then the header reads "Backlog (2 Tasks · 5 Steps)"
 
   Scenario: Add something new from the button
-    When "+ New Task / Step" is used with the name "Call bank" and category "Admin"
+    When "+ New Task / Step" is used with "Step" picked, the name "Call bank" and category "Admin"
     Then "Call bank" is in the backlog
 
   Scenario: Add a new task with its steps
-    When "+ New Task / Step" is used with the name "Host dinner" and the steps "Buy", "Cook"
+    When "+ New Task / Step" is used with "Task" picked, the name "Host dinner" and the steps "Buy", "Cook"
     Then "Host dinner" is a task with those 2 steps
 
   Scenario: The list starts with everything not done
