@@ -24,6 +24,21 @@ Feature: One window for a task or a step
     Then the window shows the step "Book train" with its notes, links and comments
     And "Trip" above the title leads back
 
+  Scenario: Go back from a step
+    Given "Book train" was opened from inside "Trip"
+    When "Back" is pressed
+    Then the window shows "Trip"
+    And there is no "Back" button
+
+  Scenario: Nowhere to go back to
+    When the step "Book train" is opened straight from a page
+    Then there is no "Back" button
+
+  Scenario: Closing forgets the way back
+    Given "Book train" was opened from inside "Trip"
+    When the window is closed and "Book train" is opened from a page
+    Then there is no "Back" button
+
   Scenario: A step's own buttons do not open it
     Given the window shows "Trip"
     When the drag handle, "+" or "⋯" on "Book train" is used

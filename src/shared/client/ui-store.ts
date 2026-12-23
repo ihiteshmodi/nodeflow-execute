@@ -3,11 +3,14 @@ import type { GroupFilter } from "@/modules/tasks/domain/groups";
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import { createObservable } from "./observable";
 
+type Panel = { taskId: string; stepId: string | null };
+
 // Which panels are open. Shared because the top bar opens things that live on the page.
 export interface UiSnapshot {
   filter: DashboardFilter;
   group: GroupFilter; // the backlog and "Pick up a task" show this one
-  panel: { taskId: string; stepId: string | null } | null; // details of a task, or of one of its steps
+  panel: Panel | null; // details of a task, or of one of its steps
+  history: Panel[]; // the windows the open one was reached from, for "Back"
   // id null creates a new one; `cadence` opens the editor on that kind of schedule
   routineEditor: { id: string | null; cadence?: "custom" | "interval"; schedule?: Recurrence } | null;
   zoom: number; // size of the dashboard's left side, in percent
@@ -16,7 +19,7 @@ export interface UiSnapshot {
 
 export const ZOOM = { min: 70, max: 150, step: 10 };
 
-export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, routineEditor: null, zoom: 100, focus: null };
+export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, history: [], routineEditor: null, zoom: 100, focus: null };
 
 type Remembered = "group" | "zoom" | "focus";
 
@@ -35,6 +38,12 @@ export function createUiStore(memory: UiMemory = forgetful) {
     memory.save(key, value);
   };
   const sized = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
+  // A window opened from a page, or closed, has nothing to go back to.
+  const openPanel = (panel: Panel | null) => patch({ panel, history: [] });
+  const back = () => {
+    const { history } = store.get();
+    if (history.length) patch({ panel: history[history.length - 1], history: history.slice(0, -1) });
+  };
   return {
     store,
     setFilter: (filter: DashboardFilter) => patch({ filter }),
@@ -51,7 +60,19 @@ export function createUiStore(memory: UiMemory = forgetful) {
       const focus = memory.load("focus");
       if (Array.isArray(focus)) patch({ focus: focus.filter((id) => typeof id === "string") });
     },
-    openPanel: (panel: UiSnapshot["panel"]) => patch({ panel }),
+    openPanel,
+    // Opened from inside the window that is showing.
+    openInside: (panel: Panel) => {
+      const { panel: from, history } = store.get();
+      patch({ panel, history: from ? [...history, from] : history });
+    },
+    back,
+    // Going up by name is the same as "Back" when that is where this window came from.
+    backTo: (panel: Panel) => {
+      const previous = store.get().history.at(-1);
+      if (previous?.taskId === panel.taskId && previous.stepId === panel.stepId) back();
+      else openPanel(panel);
+    },
     editRoutine: (routineEditor: UiSnapshot["routineEditor"]) => patch({ routineEditor }),
   };
 }

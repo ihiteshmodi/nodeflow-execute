@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize2, Minimize2, X } from "lucide-react";
+import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react";
 import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Modal } from "@/shared/ui/modal";
@@ -14,7 +14,7 @@ import { itemActions, presentWindow, type WindowView } from "./window-presenter"
 
 export function DetailWindow() {
   const { ui } = useApp();
-  const { panel } = useStore(ui.store);
+  const { panel, history } = useStore(ui.store);
   const { state, today, ready, error } = useAppView();
   const [expanded, setExpanded] = useState(false);
   const view = ready && panel ? presentWindow(state, today, panel) : null;
@@ -24,12 +24,17 @@ export function DetailWindow() {
   return (
     <Modal label={view.title} wide expanded={expanded} onClose={close}>
       <div className="mb-4 flex min-w-0 items-start gap-2">
+        {history.length > 0 && (
+          <button type="button" className="btn-ghost shrink-0 py-0.5 text-xs" onClick={ui.back}>
+            <ArrowLeft size={14} /> Back
+          </button>
+        )}
         <p className="min-w-0 flex-1 text-xs break-words text-muted">
           {view.category}
           {view.mode === "step" && (
             <>
               {" / "}
-              <button type="button" className="cursor-pointer underline hover:text-ink" onClick={() => ui.openPanel({ taskId: view.taskId, stepId: null })}>
+              <button type="button" className="cursor-pointer underline hover:text-ink" onClick={() => ui.backTo({ taskId: view.taskId, stepId: null })}>
                 {view.taskTitle}
               </button>
             </>

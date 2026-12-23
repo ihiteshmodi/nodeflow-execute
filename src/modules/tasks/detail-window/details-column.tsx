@@ -93,7 +93,7 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
       {view.section && !isStep && <p className="text-xs break-words text-muted">From section: {view.section}</p>}
       {view.parent && !isStep && (
         <Setting label="Inside">
-          <button type="button" className="min-w-0 cursor-pointer text-xs break-words underline" onClick={() => ui.openPanel({ taskId: view.parent!.id, stepId: null })}>
+          <button type="button" className="min-w-0 cursor-pointer text-xs break-words underline" onClick={() => ui.openInside({ taskId: view.parent!.id, stepId: null })}>
             {view.parent.title}
           </button>
           <button type="button" className="btn-ghost py-0.5 text-xs" onClick={() => void app.dispatch({ type: "step.release", taskId: view.parent!.id, stepId: view.parent!.cardId })}>
@@ -118,7 +118,7 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
               className="btn-ghost ml-auto py-1 text-xs text-alert"
               onClick={() => {
                 if (!window.confirm(`Delete the step "${view.title}"?`)) return;
-                void app.dispatch({ type: "step.delete", taskId, stepId: stepId! }).then((gone) => gone && ui.openPanel({ taskId, stepId: null }));
+                void app.dispatch({ type: "step.delete", taskId, stepId: stepId! }).then((gone) => gone && ui.backTo({ taskId, stepId: null }));
               }}
             >
               <Trash2 size={14} /> Delete step

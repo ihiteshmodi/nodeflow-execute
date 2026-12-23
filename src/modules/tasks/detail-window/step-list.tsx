@@ -91,7 +91,7 @@ function StepRow({
   const { values, change, commit } = useDraft({ title: step.title }, ({ title }) =>
     app.dispatch({ type: "step.update", ...ids, title, details: stored.details, links: stored.links }),
   );
-  const edit = () => ui.openPanel(step.cardTaskId ? { taskId: step.cardTaskId, stepId: null } : ids);
+  const edit = () => ui.openInside(step.cardTaskId ? { taskId: step.cardTaskId, stepId: null } : ids);
 
   // The whole row opens the step, apart from its own controls.
   function openFromRow(event: MouseEvent) {

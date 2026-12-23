@@ -8,5 +8,6 @@
 - A pencil on the row renames the step in place. Enter or Esc leaves the box.
 - Each row marks what the step holds: notes, number of links, number of comments. An empty step has no mark.
 - The drag handle, "+" and "⋯" work as before.
+- **Added after:** "Back" returns to the window this one was opened from. It shows only when there is one.
 
 Scenarios: [detail-window.feature](../../../tests/tasks/detail-window/detail-window.feature).

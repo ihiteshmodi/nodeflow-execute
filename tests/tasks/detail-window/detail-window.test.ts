@@ -3,6 +3,7 @@ import { presentBacklog } from "@/modules/tasks/backlog/backlog-presenter";
 import { repeatChoiceOf } from "@/modules/tasks/backlog/repeat-options";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { itemActions, moveTargets, moveToNewTask, moveToTask, newTaskName, pendingSave, presentWindow, type ItemFields } from "@/modules/tasks/detail-window/window-presenter";
+import { createUiStore, type UiStore } from "@/shared/client/ui-store";
 import { world } from "../world";
 import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 
@@ -16,6 +17,51 @@ const listed = (app: World, task: string) => window(app, task).steps.map((s) => 
 const move = (app: World, task: string, step: string, onto: string) =>
   app.act({ type: "step.move", taskId: app.task(task).id, stepId: app.step(task, step).id, ontoId: app.step(task, onto).id });
 const boardRow = (app: World) => presentDashboard(app.state, TODAY, 0).boxes[0].places.flat().map((n) => n.title);
+
+describe("going back", () => {
+  const trip = { taskId: "trip", stepId: null };
+  const train = { taskId: "trip", stepId: "train" };
+  const shown = (ui: UiStore) => {
+    const { panel, history } = ui.store.get();
+    return { panel, canGoBack: history.length > 0 };
+  };
+  function openedFromTrip() {
+    const ui = createUiStore();
+    ui.openPanel(trip);
+    ui.openInside(train);
+    return ui;
+  }
+
+  it.each<[string, (ui: UiStore) => void]>([
+    ["Back", (ui) => ui.back()],
+    ["the task's name", (ui) => ui.backTo(trip)],
+  ])("returns from a step to its task with %s", (_control, press) => {
+    const ui = openedFromTrip();
+    expect(shown(ui)).toEqual({ panel: train, canGoBack: true });
+
+    press(ui);
+
+    expect(shown(ui)).toEqual({ panel: trip, canGoBack: false });
+  });
+
+  it("has nowhere to go back to after closing and opening a step from a page", () => {
+    const ui = openedFromTrip();
+
+    ui.openPanel(null);
+    ui.openPanel(train);
+
+    expect(shown(ui)).toEqual({ panel: train, canGoBack: false });
+  });
+
+  it("opens the task from a step that was opened from a page", () => {
+    const ui = createUiStore();
+    ui.openPanel(train);
+
+    ui.backTo(trip);
+
+    expect(shown(ui)).toEqual({ panel: trip, canGoBack: false });
+  });
+});
 
 describe("steps that hold something", () => {
   const holds = (app: World, task: string) =>
