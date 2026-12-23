@@ -17,6 +17,33 @@ const move = (app: World, task: string, step: string, onto: string) =>
   app.act({ type: "step.move", taskId: app.task(task).id, stepId: app.step(task, step).id, ontoId: app.step(task, onto).id });
 const boardRow = (app: World) => presentDashboard(app.state, TODAY, 0).boxes[0].places.flat().map((n) => n.title);
 
+describe("steps that hold something", () => {
+  const holds = (app: World, task: string) =>
+    Object.fromEntries(window(app, task).steps.map(({ title, notes, links, comments }) => [title, { notes, links, comments }]));
+  const nothing = { notes: false, links: 0, comments: 0 };
+
+  it("marks a step with its notes, links and comments, and leaves an empty one unmarked", () => {
+    const app = world();
+    app.given("Trip", { steps: ["Book train", "Pack"] });
+    const ids = { taskId: app.task("Trip").id, stepId: app.step("Trip", "Book train").id };
+    app.act({ type: "step.update", ...ids, title: "Book train", details: "Window seat", links: ["https://irctc.co.in"] });
+    app.act({ type: "task.addComment", ...ids, text: "Checked fares" });
+    app.act({ type: "task.addComment", ...ids, text: "Waiting for dates" });
+
+    expect(holds(app, "Trip")).toEqual({ "Book train": { notes: true, links: 1, comments: 2 }, Pack: nothing });
+  });
+
+  it("marks a step that is a task of its own from that task", () => {
+    const app = world();
+    app.given("Trip", { steps: ["Pack"] });
+    app.given("Visas", { steps: ["Photo", "Form"] });
+    app.act({ type: "task.update", taskId: app.task("Visas").id, title: "Visas", category: "Home", details: "Apply early", links: [] });
+    app.act({ type: "step.take", taskId: app.task("Trip").id, sourceId: app.task("Visas").id, sourceStepId: null, after: [], before: [] });
+
+    expect(holds(app, "Trip")).toEqual({ Pack: nothing, Visas: { ...nothing, notes: true } });
+  });
+});
+
 describe("move to task", () => {
   function advisor() {
     const app = world();

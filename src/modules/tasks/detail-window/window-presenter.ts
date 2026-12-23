@@ -18,24 +18,44 @@ const PILLS: Record<StepState, "Ready" | "Locked" | "Waiting" | "Blocked" | "Don
   done: "Done",
 };
 
+// The notes, links and comments the window shows for a task, one of its steps, or a single step.
+function contentOf(task: Task, step?: Step) {
+  if (isProject(task)) {
+    const item = step ?? task;
+    return { details: item.details, links: item.links, comments: item.comments ?? [] };
+  }
+  const only = task.steps[0];
+  return only
+    ? { ...mergedNotes(task, only), comments: joinComments(task.comments, only.comments) }
+    : { details: task.details, links: task.links, comments: task.comments ?? [] };
+}
+
 // The steps in the order the dashboard shows them. Finished ones are folded away, all but the last.
-function stepList(task: Task) {
+function stepList(task: Task, tasks: Task[]) {
   const ordered = placesOf(task.steps).flat();
   const last = ordered.reduce<Step | null>(
     (latest, s) => (s.state === "done" && (!latest || (s.doneAt ?? "") >= (latest.doneAt ?? "")) ? s : latest),
     null,
   );
   const followers = (id: string) => task.steps.filter((s) => s.dependsOn.includes(id)).map((s) => s.id);
-  return ordered.map((step, i) => ({
-    id: step.id,
-    number: i + 1,
-    title: step.title,
-    pill: PILLS[step.state],
-    done: step.state === "done",
-    folded: step.state === "done" && step !== last,
-    cardTaskId: step.subtaskId ?? null,
-    followers: followers(step.id), // what a step added after this one goes in front of
-  }));
+  return ordered.map((step, i) => {
+    // A step that is a task of its own opens that task, so it is marked from there.
+    const card = tasks.find((t) => t.id === step.subtaskId);
+    const content = card ? contentOf(card) : contentOf(task, step);
+    return {
+      id: step.id,
+      number: i + 1,
+      title: step.title,
+      pill: PILLS[step.state],
+      done: step.state === "done",
+      folded: step.state === "done" && step !== last,
+      cardTaskId: step.subtaskId ?? null,
+      followers: followers(step.id), // what a step added after this one goes in front of
+      notes: Boolean(content.details.trim()),
+      links: content.links.length,
+      comments: content.comments.length,
+    };
+  });
 }
 
 export type StepLine = ReturnType<typeof stepList>[number];
@@ -54,17 +74,16 @@ export function presentWindow(state: AppState, today: string, panel: { taskId: s
   const minutes = task.steps.filter((s) => !isCard(s) && s.state !== "done").reduce((sum, s) => sum + (s.minutes ?? 0), 0);
   const looseReason = task.blocked?.note ?? task.waiting?.note ?? "";
   const stepReason = step?.state === "waiting" || step?.state === "blocked" ? (step.note ?? "") : "";
-  const notes = single && step ? mergedNotes(task, step) : item;
-  const comments = single ? joinComments(task.comments, step?.comments) : (item.comments ?? []);
+  const content = contentOf(task, step);
 
   return {
     mode,
     taskId: task.id,
     stepId: step?.id ?? null,
-    comments: newestFirst(comments),
+    comments: newestFirst(content.comments),
     title: item.title,
-    details: notes.details,
-    links: notes.links,
+    details: content.details,
+    links: content.links,
     taskTitle: task.title,
     category: task.category,
     categories: [...new Set(state.tasks.map((t) => t.category))].sort(),
@@ -78,7 +97,7 @@ export function presentWindow(state: AppState, today: string, panel: { taskId: s
     done: task.doneOn !== null,
     section: task.section ?? null,
     parent: parent ? { id: parent.id, title: parent.title, cardId: parent.steps.find((s) => s.subtaskId === task.id)!.id } : null,
-    steps: mode === "task" ? stepList(task) : [],
+    steps: mode === "task" ? stepList(task, state.tasks) : [],
     lastSteps: lastSteps(task.steps),
     strict: step?.strict ?? false,
     comesAfter: step ? task.steps.filter((s) => s.id !== step.id).map((s) => ({ id: s.id, title: s.title, checked: step.dependsOn.includes(s.id) })) : [],

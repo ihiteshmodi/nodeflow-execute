@@ -18,6 +18,34 @@ Feature: One window for a task or a step
     Then the window closes
     And changes typed in it are kept
 
+  Scenario: Open a step from its task
+    Given the window shows "Trip" with the steps "Pick dates" and "Book train"
+    When "Book train" or its row is clicked
+    Then the window shows the step "Book train" with its notes, links and comments
+    And "Trip" above the title leads back
+
+  Scenario: A step's own buttons do not open it
+    Given the window shows "Trip"
+    When the drag handle, "+" or "⋯" on "Book train" is used
+    Then the window still shows "Trip"
+
+  Scenario: Rename a step without opening it
+    Given the window shows "Trip"
+    When the pencil on "Book train" is clicked, "Book tickets" is typed and Enter is pressed
+    Then the step is called "Book tickets"
+    And the window still shows "Trip"
+
+  Scenario: See which steps hold something
+    Given "Book train" has notes, 1 link and 2 comments, and "Pack" has nothing
+    When the window shows "Trip"
+    Then "Book train" is marked with notes, 1 link and 2 comments
+    And "Pack" has no mark
+
+  Scenario: A step that is a task of its own
+    Given "Trip" holds the task "Visas", which has notes
+    When the window shows "Trip"
+    Then the step "Visas" is marked with notes
+
   Scenario: Long text never scrolls sideways
     Given a step with a 300 character title and a very long web link
     When the window is open

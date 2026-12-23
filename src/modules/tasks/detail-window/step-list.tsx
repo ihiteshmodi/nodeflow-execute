@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronDown, ChevronRight, GripVertical, MoreHorizontal, Plus } from "lucide-react";
-import { useState, type DragEvent, type KeyboardEvent } from "react";
+import { ChevronDown, ChevronRight, FileText, GripVertical, Link2, MessageSquare, MoreHorizontal, Pencil, Plus } from "lucide-react";
+import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { StepPicker } from "@/modules/tasks/task-map/step-picker";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
@@ -50,6 +50,24 @@ export function StepList({ view }: { view: WindowView }) {
   );
 }
 
+// What is inside a step, so an empty one need not be opened.
+function Marks({ step }: { step: StepLine }) {
+  const marks = [
+    { Icon: FileText, count: null, label: "Has notes", shown: step.notes },
+    { Icon: Link2, count: step.links, label: `${step.links} ${step.links === 1 ? "link" : "links"}`, shown: step.links > 0 },
+    { Icon: MessageSquare, count: step.comments, label: `${step.comments} ${step.comments === 1 ? "comment" : "comments"}`, shown: step.comments > 0 },
+  ];
+
+  return marks
+    .filter((mark) => mark.shown)
+    .map(({ Icon, count, label }) => (
+      <span key={label} className="inline-flex items-center gap-1 text-xs text-muted" role="img" aria-label={label} title={label}>
+        <Icon size={12} />
+        {count}
+      </span>
+    ));
+}
+
 function StepRow({
   view,
   step,
@@ -67,12 +85,18 @@ function StepRow({
   const { state } = useAppView();
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const ids = { taskId: view.taskId, stepId: step.id };
   const stored = state.tasks.find((t) => t.id === view.taskId)!.steps.find((s) => s.id === step.id)!;
   const { values, change, commit } = useDraft({ title: step.title }, ({ title }) =>
     app.dispatch({ type: "step.update", ...ids, title, details: stored.details, links: stored.links }),
   );
   const edit = () => ui.openPanel(step.cardTaskId ? { taskId: step.cardTaskId, stepId: null } : ids);
+
+  // The whole row opens the step, apart from its own controls.
+  function openFromRow(event: MouseEvent) {
+    if (!(event.target as Element).closest("button, input, textarea, a, label, .popover")) edit();
+  }
 
   function drop(event: DragEvent) {
     event.preventDefault();
@@ -89,7 +113,8 @@ function StepRow({
 
   return (
     <li
-      className="card flex min-w-0 items-center gap-2 bg-bg px-2 py-1.5 text-sm"
+      className="card flex min-w-0 cursor-pointer items-center gap-2 bg-bg px-2 py-1.5 text-sm hover:bg-white/[0.03]"
+      onClick={openFromRow}
       onDragOver={(event) => event.dataTransfer.types.includes(DRAG_TYPE) && event.preventDefault()}
       onDrop={drop}
     >
@@ -111,18 +136,38 @@ function StepRow({
       <button type="button" className="pill shrink-0 cursor-pointer border-line text-muted hover:text-ink" title="Open this step" onClick={edit}>
         Step {step.number}
       </button>
-      <GrowingText
-        className={`flex-1 rounded bg-transparent px-1 py-0.5 outline-none focus:bg-surface ${step.done ? "text-muted line-through" : ""}`}
-        aria-label={`Name of step ${step.number}`}
-        value={values.title}
-        onChange={(e) => change({ title: e.target.value.replace(/\n/g, " ") })}
-        onBlur={() => void commit()}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          e.currentTarget.blur();
-        }}
-      />
+      {renaming ? (
+        <GrowingText
+          autoFocus
+          className="flex-1 rounded bg-surface px-1 py-0.5 outline-none"
+          aria-label={`Name of step ${step.number}`}
+          value={values.title}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => change({ title: e.target.value.replace(/\n/g, " ") })}
+          // A refused name stays in the box, next to the reason.
+          onBlur={() => void commit().then((ok) => ok && setRenaming(false))}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" && e.key !== "Escape") return;
+            // Escape leaves the box, not the window.
+            e.preventDefault();
+            e.currentTarget.blur();
+          }}
+        />
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+          <button
+            type="button"
+            className={`min-w-0 cursor-pointer px-1 py-0.5 text-left break-words hover:underline ${step.done ? "text-muted line-through" : ""}`}
+            onClick={edit}
+          >
+            {values.title}
+          </button>
+          <Marks step={step} />
+        </div>
+      )}
+      <button type="button" className="btn-icon shrink-0 p-1" aria-label={`Rename ${step.title}`} title="Rename" onClick={() => setRenaming(true)}>
+        <Pencil size={14} />
+      </button>
       <span className={`pill shrink-0 ${PILL_STYLES[step.pill]}`}>{step.pill}</span>
       <Popover label={`Add a step after ${step.title}`} buttonClass="btn-icon p-1" buttonContent={<Plus size={14} />} align="right" open={adding} onOpenChange={setAdding}>
         <StepPicker taskId={view.taskId} after={[step.id]} before={step.followers} rowAfter={step.id} browse onAdded={() => setAdding(false)} />
