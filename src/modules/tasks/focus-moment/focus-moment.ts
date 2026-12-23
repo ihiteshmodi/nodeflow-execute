@@ -11,6 +11,9 @@ export const veil = (clarity: Clarity) => ({
 // Nothing ticked means every task.
 export const covers = (ticked: string[], taskId: string) => !ticked.length || ticked.includes(taskId);
 
+// A ticked task may have left the board since. It stays ticked, but does not narrow the focus.
+export const tickedOnBoard = (ticked: string[], board: { id: string }[]) => ticked.filter((id) => board.some((task) => task.id === id));
+
 const stuck = (node: NodeView) => node.state === "waiting" || node.state === "blocked";
 const holds = (node: NodeView) => Boolean(node.subtask && (node.subtask.waiting || node.subtask.blocked));
 

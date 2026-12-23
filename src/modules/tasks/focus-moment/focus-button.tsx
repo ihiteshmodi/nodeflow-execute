@@ -1,16 +1,16 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useApp, useStore } from "@/shared/composition/app-provider";
-import { Popover } from "@/shared/ui/popover";
+import { tickedOnBoard } from "./focus-moment";
 
-// Starts Focus moment on the ticked tasks, and ends it.
-export function FocusButton({ tasks }: { tasks: { id: string; title: string }[] }) {
+// Starts Focus moment on the tasks ticked on their cards, and ends it.
+export function FocusButton({ tasks }: { tasks: { id: string }[] }) {
   const { ui } = useApp();
-  const on = useStore(ui.store).focus !== null;
-  const [open, setOpen] = useState(false);
-  const [ticked, setTicked] = useState<string[]>([]);
+  const { focus, ticked } = useStore(ui.store);
+  const on = focus !== null;
+  const chosen = tickedOnBoard(ticked, tasks);
 
   useEffect(() => {
     if (!on) return;
@@ -32,39 +32,15 @@ export function FocusButton({ tasks }: { tasks: { id: string; title: string }[] 
   }
 
   return (
-    <Popover
-      label="Focus moment"
-      buttonClass="btn-ghost"
-      buttonContent={
-        <>
-          <Eye size={14} /> Focus moment
-        </>
-      }
-      open={open}
-      onOpenChange={setOpen}
-    >
-      <p className="px-3 py-2 text-xs text-muted">Tick the tasks to focus on. Tick none for all of them.</p>
-      {tasks.map((task) => (
-        <label key={task.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-sm hover:bg-white/5">
-          <input
-            type="checkbox"
-            checked={ticked.includes(task.id)}
-            onChange={(e) => setTicked(e.target.checked ? [...ticked, task.id] : ticked.filter((id) => id !== task.id))}
-          />
-          <span className="min-w-0 break-words">{task.title}</span>
-        </label>
-      ))}
-      <button
-        type="button"
-        className="btn-done mt-1 w-full"
-        onClick={() => {
-          // A ticked task may have left the board since.
-          ui.startFocus(ticked.filter((id) => tasks.some((t) => t.id === id)));
-          setOpen(false);
-        }}
-      >
-        Start
+    <>
+      <button type="button" className="btn-ghost" title="Focuses on the ticked tasks, or on all when none is ticked" onClick={() => ui.startFocus(chosen)}>
+        <Eye size={14} /> Focus moment
       </button>
-    </Popover>
+      {chosen.length > 0 && (
+        <button type="button" className="btn-ghost" onClick={ui.clearTicks}>
+          Clear selection
+        </button>
+      )}
+    </>
   );
 }

@@ -15,13 +15,14 @@ export interface UiSnapshot {
   routineEditor: { id: string | null; cadence?: "custom" | "interval"; schedule?: Recurrence } | null;
   zoom: number; // size of the dashboard's left side, in percent
   focus: string[] | null; // Focus moment: the ticked tasks, none meaning all; null when it is off
+  ticked: string[]; // the tasks ticked on their cards for Focus moment
 }
 
 export const ZOOM = { min: 70, max: 150, step: 10 };
 
-export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, history: [], routineEditor: null, zoom: 100, focus: null };
+export const initialUi: UiSnapshot = { filter: "all", group: "focus", panel: null, history: [], routineEditor: null, zoom: 100, focus: null, ticked: [] };
 
-type Remembered = "group" | "zoom" | "focus";
+type Remembered = "group" | "zoom" | "focus" | "ticked";
 
 export interface UiMemory {
   load: (key: Remembered) => unknown;
@@ -38,6 +39,7 @@ export function createUiStore(memory: UiMemory = forgetful) {
     memory.save(key, value);
   };
   const sized = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
+  const ids = (saved: unknown[]) => saved.filter((id) => typeof id === "string");
   // A window opened from a page, or closed, has nothing to go back to.
   const openPanel = (panel: Panel | null) => patch({ panel, history: [] });
   const back = () => {
@@ -49,6 +51,11 @@ export function createUiStore(memory: UiMemory = forgetful) {
     setFilter: (filter: DashboardFilter) => patch({ filter }),
     showGroup: (group: GroupFilter) => keep("group", group),
     resize: (direction: 1 | -1) => keep("zoom", sized(store.get().zoom + direction * ZOOM.step)),
+    tick: (taskId: string, on: boolean) => {
+      const others = store.get().ticked.filter((id) => id !== taskId);
+      keep("ticked", on ? [...others, taskId] : others);
+    },
+    clearTicks: () => keep("ticked", []),
     startFocus: (ticked: string[]) => keep("focus", ticked),
     endFocus: () => keep("focus", null),
     // Called in the browser only, after the first render.
@@ -58,7 +65,9 @@ export function createUiStore(memory: UiMemory = forgetful) {
       const zoom = memory.load("zoom");
       if (typeof zoom === "number") patch({ zoom: sized(zoom) });
       const focus = memory.load("focus");
-      if (Array.isArray(focus)) patch({ focus: focus.filter((id) => typeof id === "string") });
+      if (Array.isArray(focus)) patch({ focus: ids(focus) });
+      const ticked = memory.load("ticked");
+      if (Array.isArray(ticked)) patch({ ticked: ids(ticked) });
     },
     openPanel,
     // Opened from inside the window that is showing.

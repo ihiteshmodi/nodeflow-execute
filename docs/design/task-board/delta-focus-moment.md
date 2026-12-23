@@ -14,4 +14,5 @@
 - Unticked tasks, Quick wins and "Pick up a task" are blurred. The top bar and the right column are not touched.
 - Blurred things cannot be clicked.
 - Done and Waiting work as before; there are no extra buttons to move between tasks.
+- **Changed later:** tasks are ticked with a box on their card, not in a list under the button. One press of "Focus moment" starts. Ticks are kept in this browser until removed, one at a time or with "Clear selection". The boxes are hidden while focus is on.
 - Size is 70% to 150% in steps of 10, kept in this browser. Only the left side changes.

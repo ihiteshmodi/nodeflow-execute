@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { presentDashboard } from "@/modules/tasks/dashboard/dashboard-presenter";
-import { cardClarity, covers } from "@/modules/tasks/focus-moment/focus-moment";
+import { cardClarity, covers, tickedOnBoard } from "@/modules/tasks/focus-moment/focus-moment";
 import { createUiStore } from "@/shared/client/ui-store";
 import { memory } from "../memory";
 import { world } from "../world";
@@ -93,6 +93,46 @@ describe("Focus moment", () => {
     app.act({ type: "step.wait", taskId: app.task("Visa").id, stepId: app.step("Visa", "Apply").id });
 
     expect(cards("Job Hunt").Visa).toBe("clear");
+  });
+
+  it("keeps a task ticked after focus ends and after opening the app again, until it is unticked", () => {
+    const saved = memory();
+    const ui = createUiStore(saved);
+    ui.tick("hunt", true);
+    ui.startFocus(["hunt"]);
+    ui.endFocus();
+    const reopened = createUiStore(saved);
+    reopened.restore();
+    expect(reopened.store.get().ticked).toEqual(["hunt"]);
+
+    reopened.tick("hunt", false);
+    const again = createUiStore(saved);
+    again.restore();
+
+    expect(again.store.get().ticked).toEqual([]);
+  });
+
+  it("unticks every task at once", () => {
+    const saved = memory();
+    const ui = createUiStore(saved);
+    ui.tick("hunt", true);
+    ui.tick("trip", true);
+
+    ui.clearTicks();
+    const reopened = createUiStore(saved);
+    reopened.restore();
+
+    expect([ui.store.get().ticked, reopened.store.get().ticked]).toEqual([[], []]);
+  });
+
+  it("starts on the ticked tasks that are on the board, so one that left it covers all", () => {
+    const board = () => presentDashboard(app.state, "2026-12-22", 0).order;
+    const trip = app.task("Trip").id;
+    expect(tickedOnBoard([trip], board())).toEqual([trip]);
+
+    app.act({ type: "task.putBack", taskId: trip });
+
+    expect(tickedOnBoard([trip], board())).toEqual([]);
   });
 
   it("stays on after the app is opened again, until it is ended", () => {

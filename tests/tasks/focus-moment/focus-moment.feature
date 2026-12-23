@@ -22,6 +22,29 @@ Feature: Focus moment
     When Focus moment is started with "Job Hunt" ticked
     Then "Trip" is blurred as a whole
 
+  Scenario: Tick a task on its card
+    Given "Job Hunt" is ticked on its card
+    When "Focus moment" is pressed
+    Then Focus moment starts at once on "Job Hunt" only
+
+  Scenario: Ticks stay until they are removed
+    Given "Job Hunt" is ticked
+    When Focus moment is ended and the app is opened again
+    Then "Job Hunt" is still ticked
+    When it is unticked
+    Then no task is ticked, also after opening the app again
+
+  Scenario: Clear the selection
+    Given "Job Hunt" and "Trip" are ticked
+    When "Clear selection" is pressed
+    Then no task is ticked
+    And the button is gone
+
+  Scenario: A ticked task that left the board
+    Given only "Trip" is ticked and it is put back in the backlog
+    When "Focus moment" is pressed
+    Then every task on the board is covered
+
   Scenario: Done moves the clear card on
     Given Focus moment is on
     When "Follow up" is marked done

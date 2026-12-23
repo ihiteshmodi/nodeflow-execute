@@ -114,7 +114,7 @@ export function DashboardView() {
 
 function TaskBox({ box }: { box: TaskBoxView }) {
   const { app, ui } = useApp();
-  const { focus } = useStore(ui.store);
+  const { focus, ticked } = useStore(ui.store);
   const covered = focus !== null && covers(focus, box.id);
   // An unticked task steps back whole; in a ticked one only the name stays clear.
   const whole = veil(focus !== null && !covered ? "blurred" : "clear");
@@ -127,6 +127,16 @@ function TaskBox({ box }: { box: TaskBoxView }) {
       aria-label={box.title}
     >
       <header className="mb-3 flex flex-wrap items-center gap-2">
+        {focus === null && (
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 cursor-pointer accent-done"
+            aria-label={`Focus on ${box.title}`}
+            title="Tick for Focus moment"
+            checked={ticked.includes(box.id)}
+            onChange={(e) => ui.tick(box.id, e.target.checked)}
+          />
+        )}
         <button
           type="button"
           className={`btn-icon p-0.5 ${box.starred ? "text-done" : ""} ${extra.className}`}
