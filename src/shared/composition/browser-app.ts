@@ -1,4 +1,5 @@
 import { createChime } from "@/modules/pomodoro/timer/chime";
+import { doneNotes } from "@/modules/pomodoro/timer/dashboard-session";
 import { resolveTarget } from "@/modules/pomodoro/timer/targets";
 import type { TimerState } from "@/modules/pomodoro/timer/timer";
 import { createPomodoroTimer, type TimerStorage } from "@/modules/pomodoro/timer/timer-controller";
@@ -49,6 +50,7 @@ export function createBrowserApp() {
     storage: localTimerStorage(),
     durations: () => app.store.get().state.settings.durations,
     resolveTarget: (chosen) => resolveTarget(app.store.get().state, routineDay(), chosen),
+    doneNotes: (from, to) => (app.store.get().status === "ready" ? doneNotes(app.store.get().state.tasks, from, to) : null),
   });
 
   function start() {

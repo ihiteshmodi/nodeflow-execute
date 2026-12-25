@@ -24,6 +24,11 @@ export interface Step {
   comments?: Comment[];
 }
 
+export interface Tick {
+  title: string;
+  at: string; // ISO
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -38,6 +43,7 @@ export interface Task {
   pickedOn: string | null; // null means it is in the backlog
   doneOn: string | null;
   clearedOn?: string; // the day a repeating task was last finished
+  lastTicks?: Tick[]; // tick times its steps cannot hold: repeating clears them, and it may have no steps
   starred: boolean;
   rank?: number; // its place among the boxes in progress
   minutes?: number; // for a loose step; inside a task each step has its own

@@ -8,6 +8,7 @@ import { holdsTasks, isCard, isOwnStep, parentOf, requireNesting } from "./nesti
 import { asLoose, blankStep, isLoose, stuckFields, withOwnStep } from "./loose-step";
 import { joinComments, withComments, type Comment } from "./comments";
 import * as graph from "./step-graph";
+import { stepTicks } from "./ticks";
 import type { ItemStatus, Step, Task } from "./task";
 
 export const MAX_STARS = 3;
@@ -108,9 +109,11 @@ function blankTask(ctx: TaskContext, title: string, category: string): Task {
 }
 
 // A finished task leaves the dashboard. A repeating one goes back to the backlog for its next day.
-function complete(task: Task, today: string): Task {
-  const rest = { ...task, starred: false, waiting: null, blocked: undefined, lastTouchedOn: today };
+// `now` is needed only for a task with no steps, which is ticked itself.
+function complete(task: Task, today: string, now?: string): Task {
   const next = task.repeat ? nextDueOn(task.repeat, addDays(today, 1)) : null;
+  const lastTicks = !task.steps.length && now ? [{ title: task.title, at: now }] : next ? stepTicks(task.steps) : undefined;
+  const rest = { ...task, starred: false, waiting: null, blocked: undefined, lastTouchedOn: today, ...(lastTicks && { lastTicks }) };
   if (!next) return { ...rest, doneOn: today };
   return asLoose({ ...rest, steps: graph.restart(task.steps), pickedOn: null, clearedOn: today, scheduledFor: next });
 }
@@ -472,7 +475,7 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
       if (task.doneOn) return task;
       const open = task.steps.filter((s) => s.state !== "done").length;
       if (open) throw new ActionError(`${open} ${open === 1 ? "step is" : "steps are"} still open`);
-      return complete(task, today);
+      return complete(task, today, now);
     }
     case "task.reopen": {
       if (!task.doneOn) return task;
@@ -555,7 +558,7 @@ function mirrorCards(tasks: Task[], ctx: TaskContext): Task[] {
 function finishInside(tasks: Task[], task: Task, ctx: TaskContext): Task[] {
   if (task.doneOn) return tasks;
   // With no steps to tick, the task itself is finished.
-  if (!task.steps.length) return replace(tasks, complete(task, ctx.today));
+  if (!task.steps.length) return replace(tasks, complete(task, ctx.today, ctx.now));
   const steps = task.steps.reduce((next, step) => graph.finishStep(next, step.id, ctx.now), task.steps);
   return replace(tasks, withSteps(task, steps, ctx.today));
 }

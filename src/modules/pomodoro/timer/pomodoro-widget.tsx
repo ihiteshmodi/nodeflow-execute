@@ -4,6 +4,7 @@ import { ArrowLeftRight, Check, Pause, Play, RotateCcw, SkipForward, Zap } from 
 import { useState } from "react";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
+import { DASHBOARD_TARGET } from "./dashboard-session";
 import { LengthPicker } from "./length-picker";
 import { presentPomodoro } from "./pomodoro-presenter";
 import { freeTarget, matchingTargets, readyTargets, resolveTarget } from "./targets";
@@ -85,6 +86,10 @@ export function PomodoroWidget() {
             </button>
           </div>
         </form>
+        <button type="button" className="popover-item border-b border-line" onClick={() => attach(DASHBOARD_TARGET)}>
+          <span>Clear: work on Dashboard</span>
+          <span className="text-xs text-muted">Logs what you tick</span>
+        </button>
         {targets.length === 0 && <p className="px-3 py-2 text-sm text-muted">No picked-up steps yet.</p>}
         {targets.length > 0 && matches.length === 0 && <p className="px-3 py-2 text-sm text-muted">No step matches. “Use” times it as new work.</p>}
         {matches.map((target) => (

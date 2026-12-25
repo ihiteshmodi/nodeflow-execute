@@ -1,5 +1,6 @@
 import { createObservable } from "@/shared/client/observable";
 import type { SessionLog } from "@/shared/client/app-gateway";
+import { DASHBOARD_TARGET } from "./dashboard-session";
 import {
   elapsedMs,
   idleTimer,
@@ -27,6 +28,8 @@ export interface TimerDeps {
   durations: () => Durations;
   // The attached step if it can still be worked on, otherwise a starred task's next step.
   resolveTarget: (chosen: PomodoroTarget | null) => PomodoroTarget | null;
+  // What was ticked between two moments, for a dashboard session; null while the tasks are not loaded.
+  doneNotes?: (from: number, to: number) => string | null;
 }
 
 export interface TimerSnapshot {
@@ -58,6 +61,14 @@ export function createPomodoroTimer(deps: TimerDeps) {
 
   const idle = (mode: TimerMode, target = store.get().timer.target) => setTimer(idleTimer(mode, deps.durations(), target));
 
+  // Empty for any session but a dashboard one. The window closes when the time ran out, however late that is noticed.
+  function notesOf(timer: TimerState): string | null {
+    const { mode, target, startedAt, runningSince, plannedMinutes, accumulatedMs } = timer;
+    if (mode !== "focus" || target?.key !== DASHBOARD_TARGET.key || startedAt === null || !deps.doneNotes) return "";
+    const ranOut = runningSince === null ? Infinity : runningSince + plannedMinutes * 60_000 - accumulatedMs;
+    return deps.doneNotes(startedAt, Math.min(deps.now(), ranOut));
+  }
+
   // The session to write, or null when nothing loggable has happened (breaks are never logged).
   function sessionOf(timer: TimerState, completed: boolean): SessionLog | null {
     const elapsedSeconds = Math.floor(elapsedMs(timer, deps.now()) / 1000);
@@ -73,7 +84,8 @@ export function createPomodoroTimer(deps: TimerDeps) {
     const { target } = timer;
     if (!target) return { itemType: "quick_task", label: "Focus session", ...base };
     const { itemType, label, taskName, category } = target;
-    return { itemType, label, ...(taskName ? { taskName } : {}), ...(category ? { category } : {}), ...base };
+    const notes = notesOf(timer);
+    return { itemType, label, ...(taskName ? { taskName } : {}), ...(category ? { category } : {}), ...(notes ? { notes } : {}), ...base };
   }
 
   // A rejected session is stored until a later attempt succeeds, so closing the page cannot lose it.
@@ -144,6 +156,8 @@ export function createPomodoroTimer(deps: TimerDeps) {
       if (saved && (saved.startedAt !== timer.startedAt || saved.runningSince !== timer.runningSince)) {
         return patch({ timer: saved });
       }
+      // After a reload the time may be up before the ticks have arrived; try again on the next tick.
+      if (notesOf(timer) === null) return patch({});
 
       deps.chime();
       if (timer.mode === "focus" && timer.target?.stepId) {
