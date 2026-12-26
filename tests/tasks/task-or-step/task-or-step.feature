@@ -17,6 +17,16 @@ Feature: Task or step, as you choose
     When "Call the bank" is added as a Step
     Then it is listed under Steps and not under Tasks
 
+  Scenario Outline: A description typed while adding
+    Given "Call the bank" is being added as a <kind>
+    When "Ask about the card limit" is typed as its description and it is added
+    Then opening it shows that description
+
+    Examples:
+      | kind |
+      | Task |
+      | Step |
+
   Scenario: An empty task on the dashboard
     Given the empty task "Plan Goa trip" is switched on the dashboard
     Then it has a box of its own with a place to add a step

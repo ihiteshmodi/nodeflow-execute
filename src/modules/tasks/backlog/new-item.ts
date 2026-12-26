@@ -20,6 +20,7 @@ export type ItemKind = "task" | "step";
 export interface NewItemDraft {
   kind?: ItemKind | null; // null until the person picks one
   title: string;
+  details?: string;
   category: string;
   steps: DraftStep[]; // only for a task
   when: When;
@@ -70,11 +71,12 @@ export const dateFor = (when: When, date: string, today: string) =>
 export const canAdd = (draft: NewItemDraft) => Boolean(draft.title.trim() && draft.kind) && !needsDays(draft);
 
 export function newItem(draft: NewItemDraft, today: string): Action {
-  const { kind, title, category, days, monthDay } = draft;
+  const { kind, title, details, category, days, monthDay } = draft;
   return {
     type: "task.add",
     ...(kind && { kind }),
     title,
+    ...(details && { details }),
     category,
     steps: kind === "step" ? [] : draft.steps.map((step) => step.ref ?? step.title),
     scheduledFor: dateFor(draft.when, draft.date, today),

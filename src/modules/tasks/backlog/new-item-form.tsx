@@ -3,13 +3,14 @@
 import { X } from "lucide-react";
 import { useRef, useState } from "react";
 import { CategoryPicker } from "@/modules/tasks/category-picker";
+import { GrowingText } from "@/modules/tasks/detail-window/growing-text";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { DayToggles } from "@/shared/ui/day-toggles";
 import { Modal } from "@/shared/ui/modal";
 import { canAdd, existingSteps, needsDays, newItem, stepFor, type DraftStep, type NewItemDraft } from "./new-item";
 import { REPEAT_OPTIONS, type RepeatOption } from "./repeat-options";
 
-const EMPTY: NewItemDraft = { kind: null, title: "", category: "", steps: [], when: null, date: "", repeat: "none", days: [], monthDay: 1 };
+const EMPTY: NewItemDraft = { kind: null, title: "", details: "", category: "", steps: [], when: null, date: "", repeat: "none", days: [], monthDay: 1 };
 const KINDS = [
   ["task", "Task", "Can hold steps"],
   ["step", "Step", "One small thing"],
@@ -69,6 +70,7 @@ export function NewItemForm({ categories, onClose }: { categories: string[]; onC
           ))}
         </div>
         <input autoFocus className="field" placeholder="Name" aria-label="Name" value={draft.title} onChange={(e) => change({ title: e.target.value })} />
+        <GrowingText className="field min-h-20 w-full" aria-label="Description" placeholder="Description (optional)" value={draft.details} onChange={(e) => change({ details: e.target.value })} />
         <CategoryPicker value={draft.category} categories={categories} className="" onPick={(category) => change({ category })} />
         {draft.kind === "task" && draft.steps.length > 0 && (
           <ol className="space-y-1" aria-label="Steps of the new task">

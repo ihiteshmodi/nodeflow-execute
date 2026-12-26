@@ -53,6 +53,14 @@ describe("task or step", () => {
     expect(listed(app, "tasks")).toEqual([]);
   });
 
+  it.each<ItemKind>(["task", "step"])("keeps the description typed while adding a %s", (kind) => {
+    const app = world();
+
+    app.act(newItem({ ...draft, kind, details: "Ask about the card limit\nbefore Friday" }, TODAY));
+
+    expect(window(app).details).toBe("Ask about the card limit\nbefore Friday");
+  });
+
   it("gives an empty task a box on the dashboard, and keeps it a task when put back", () => {
     const app = added("task");
 
