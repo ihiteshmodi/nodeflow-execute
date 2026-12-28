@@ -9,6 +9,7 @@ import { FocusButton } from "@/modules/tasks/focus-moment/focus-button";
 import { covers, shownBoxes, veil } from "@/modules/tasks/focus-moment/focus-moment";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
 import { StepMap } from "@/modules/tasks/task-map/step-map";
+import { SkippedCount } from "@/modules/tasks/skipped-count";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { OrderList, OrderToggle } from "@/shared/ui/order-list";
@@ -101,7 +102,16 @@ export function DashboardView() {
             <ul className="space-y-1">
               {view.finished.map((task) => (
                 <li key={task.id} className="flex items-center gap-2 text-sm text-muted">
-                  <span className="min-w-0 flex-1 break-words">✓ {task.title}</span>
+                  <span className="min-w-0 flex-1 break-words">
+                    {task.wontDo ? (
+                      <span className="text-skip" title="Won't do">
+                        ✕
+                      </span>
+                    ) : (
+                      "✓"
+                    )}{" "}
+                    {task.title}
+                  </span>
                   {!task.repeats && (
                     <button type="button" className="btn-icon" aria-label={`Reopen ${task.title}`} title="Reopen" onClick={() => void app.dispatch({ type: "task.reopen", taskId: task.id })}>
                       <Undo2 size={14} />
@@ -166,6 +176,7 @@ function TaskBox({ box }: { box: TaskBoxView }) {
           {box.total > 1 && (
             <span className="text-xs text-muted tabular-nums">
               {box.done} of {box.total} done
+              <SkippedCount count={box.skipped} />
             </span>
           )}
           {box.comments > 0 && (

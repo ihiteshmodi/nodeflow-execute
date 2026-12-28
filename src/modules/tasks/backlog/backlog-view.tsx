@@ -6,7 +6,7 @@ import { allCategories } from "@/modules/tasks/category-options";
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
 import { formatMinutes, PRESET_MINUTES } from "@/modules/tasks/domain/minutes";
 import { GroupSwitch } from "@/modules/tasks/group-switch";
-import type { ItemStatus } from "@/modules/tasks/domain/task";
+import { isClosed, type ItemStatus } from "@/modules/tasks/domain/task";
 import { STATUS_LABELS } from "@/modules/tasks/status-labels";
 import { TimePicker } from "@/modules/tasks/time-picker";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
@@ -38,7 +38,7 @@ export function BacklogView() {
   const open = presentBacklog(state, today, { section: "steps" }).groups.flatMap((g) => g.rows);
   const selected = chosen.flatMap((key) => open.filter((row) => row.key === key));
   // Rows in a folded category are out of sight, so "Select all" leaves them alone.
-  const shownRows = view.groups.filter((g) => !folded.includes(g.category)).flatMap((g) => g.rows).filter((row) => row.status !== "done");
+  const shownRows = view.groups.filter((g) => !folded.includes(g.category)).flatMap((g) => g.rows).filter((row) => !isClosed(row.status));
   const narrow = (change: Partial<BacklogFilters>) => setFilters((current) => ({ ...current, ...change }));
 
   async function make() {

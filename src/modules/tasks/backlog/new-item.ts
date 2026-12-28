@@ -3,6 +3,7 @@ import type { AppState } from "@/modules/state/app-state";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { isCard, isProject } from "@/modules/tasks/domain/nesting";
 import type { StepRef } from "@/modules/tasks/domain/task-actions";
+import { isClosed } from "@/modules/tasks/domain/task";
 import { addDays } from "@/shared/calendar/calendar-day";
 import { repeatRule, type RepeatOption } from "./repeat-options";
 
@@ -46,7 +47,7 @@ export function existingSteps(state: AppState, search: string, chosen: DraftStep
       isLoose(t)
         ? [{ title: t.title, ref: { taskId: t.id, stepId: null as string | null }, from: null as string | null }]
         : t.steps
-            .filter((s) => s.state !== "done" && !isCard(s))
+            .filter((s) => !isClosed(s.state) && !isCard(s))
             .map((s) => ({ title: s.title, ref: { taskId: t.id, stepId: s.id as string | null }, from: isProject(t) ? t.title : null })),
     )
     .filter((c) => c.title.toLowerCase().includes(wanted) && !taken.has(keyOf(c.ref)))

@@ -76,8 +76,8 @@ function finishedReport(state: AppState, today: string) {
   const steps: string[] = [];
   const tasks: string[] = [];
   for (const task of state.tasks) {
-    // A repeating entry is open again, so the last time it was cleared counts.
-    const finishedOn = task.doneOn ?? task.clearedOn;
+    // A repeating entry is open again, so the last time it was cleared counts. What was given up is not finished work.
+    const finishedOn = task.wontDo ? undefined : (task.doneOn ?? task.clearedOn);
     if (isLoose(task)) {
       if (finishedOn) steps.push(finishedOn);
       continue;

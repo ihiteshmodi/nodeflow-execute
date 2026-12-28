@@ -9,6 +9,10 @@ stateDiagram-v2
   InTask --> Loose: remove from its task, or put back an untouched one-step task
   Loose --> Done: finish
   Done --> Loose: reopen
+  Loose --> WontDo: give up
+  WontDo --> Loose: reopen
+  WontDo --> Done: it was done after all
+  Done --> WontDo: it was not needed
 ```
 
 - A step belongs to one task at most.
@@ -29,10 +33,16 @@ stateDiagram-v2
   Doing --> Backlog: put back
   Waiting --> Backlog: put back
   Done --> Doing: reopen
+  Doing --> WontDo: give up, nothing done
+  Waiting --> WontDo: give up, nothing done
+  Backlog --> WontDo: give up, nothing done
+  WontDo --> Doing: reopen
 ```
 
-- A task with open steps cannot be finished by hand.
-- A task becomes Done when its last step is done.
+- A task with open steps cannot be finished by hand, but it can be given up.
+- A task is closed when its last step is done or won't do: Won't do if every step is, otherwise Done.
+- A closed task with steps can only be opened again; its status comes from the steps.
+- A repeating task given up with nothing done moves to its next date, without counting as finished.
 - A task shows Waiting when no step can be worked on and at least one is waiting.
 - Doing and Waiting are both shown on the dashboard.
 - At most 3 tasks are starred, and only picked-up tasks.
@@ -60,13 +70,21 @@ stateDiagram-v2
   Blocked --> Done: finish
   Done --> Next: reopen
   Done --> Locked: reopen with earlier steps unfinished
+  Next --> WontDo: give up
+  Locked --> WontDo: give up
+  Waiting --> WontDo: give up
+  Blocked --> WontDo: give up
+  Done --> WontDo: it was not needed
+  WontDo --> Done: it was done after all
+  WontDo --> Next: reopen
+  WontDo --> Locked: reopen with earlier steps unfinished
 ```
 
 - Steps can never form a loop.
 - A step is Locked only when it "needs earlier steps done" and a step before it, however far back,
-  is unfinished. Every other step is Next whatever comes before it; the order only guides.
+  is neither done nor won't do. Every other step is Next whatever comes before it; the order only guides.
   A Locked step can still be finished.
-- A change to the map cannot put a new unfinished step before one that is waiting or done.
-  Trading places (arrows, drag) is allowed; a done step never moves.
-- Not allowed: Done → Blocked, Done → Waiting, Locked → Waiting.
+- A change to the map cannot put a new unfinished step before one that is waiting, done or won't do.
+  Trading places (arrows, drag) is allowed; a done or won't do step never moves.
+- Not allowed: Done → Blocked, Done → Waiting, Won't do → Blocked, Won't do → Waiting, Locked → Waiting.
 - Loose steps can be Waiting or Blocked too.

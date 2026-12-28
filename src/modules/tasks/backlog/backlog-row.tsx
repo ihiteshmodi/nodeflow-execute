@@ -3,8 +3,9 @@
 import { ChevronDown, ChevronRight, MessageSquare, MoreHorizontal } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { GROUP_LABELS, type Group } from "@/modules/tasks/domain/groups";
-import { STATUS_LABELS } from "@/modules/tasks/status-labels";
-import { STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
+import { isClosed } from "@/modules/tasks/domain/task";
+import { SkippedCount } from "@/modules/tasks/skipped-count";
+import { StatusSelect } from "@/modules/tasks/status-select";
 import { TimePicker } from "@/modules/tasks/time-picker";
 import { useApp } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
@@ -25,7 +26,7 @@ export function Row({
   onSelect: (on: boolean) => void;
 }) {
   const { app, ui } = useApp();
-  const done = row.status === "done";
+  const done = isClosed(row.status); // done, or given up
   const [open, setOpen] = useState(false);
   const show = () => ui.openPanel({ taskId: row.taskId, stepId: row.stepId });
   const onDashboard = (on: boolean) => void app.dispatch({ type: on ? "task.pickUp" : "task.putBack", taskId: row.taskId });
@@ -56,6 +57,7 @@ export function Row({
           {section === "tasks" && (
             <span className="pill border-line text-muted tabular-nums">
               {row.stepsDone}/{row.steps} steps
+              <SkippedCount count={row.stepsSkipped} />
             </span>
           )}
           {row.assigned && row.taskTitle && (
@@ -92,17 +94,12 @@ export function Row({
             onPick={(minutes) => void app.dispatch({ type: "tasks.setMinutes", items: [{ taskId: row.taskId, stepId: row.stepId }], minutes })}
           />
         )}
-        {row.task && !done ? (
-          <span className={`pill shrink-0 ${STATUS_STYLES[row.status]}`} title="Comes from its steps">
-            {STATUS_LABELS[row.status]}
-          </span>
-        ) : (
-          <StatusSelect
-            status={row.status}
-            label={`Status of ${row.title}`}
-            onChange={(status) => void app.dispatch({ type: "tasks.setStatus", taskId: row.taskId, stepId: row.stepId, status })}
-          />
-        )}
+        <StatusSelect
+          status={row.status}
+          label={`Status of ${row.title}`}
+          hasSteps={row.task && row.steps > 0}
+          onChange={(status) => void app.dispatch({ type: "tasks.setStatus", taskId: row.taskId, stepId: row.stepId, status })}
+        />
         {!done && row.switchable && <Switch on={row.picked} label={`On Dashboard: ${row.title}`} text="On Dashboard" onChange={onDashboard} />}
         {!done && !row.switchable && row.picked && <span className="pill shrink-0 border-ready/60 text-ready">• On Dashboard</span>}
         <RowMenu row={row} />
@@ -183,6 +180,7 @@ function InsideList({ taskId, items }: { taskId: string; items: Inside[] }) {
               <>
                 <span className="text-xs whitespace-nowrap text-muted tabular-nums">
                   {item.task.done}/{item.task.total} steps
+                  <SkippedCount count={item.task.skipped} />
                 </span>
                 {!item.done && (
                   <Switch

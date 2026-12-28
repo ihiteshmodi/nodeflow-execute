@@ -9,7 +9,7 @@ import { asLoose, blankStep, isLoose, stuckFields, withOwnStep } from "./loose-s
 import { joinComments, withComments, type Comment } from "./comments";
 import * as graph from "./step-graph";
 import { stepTicks } from "./ticks";
-import type { ItemStatus, Step, Task } from "./task";
+import { isClosed, type ItemStatus, type Step, type Task } from "./task";
 
 export const MAX_STARS = 3;
 
@@ -108,21 +108,24 @@ function blankTask(ctx: TaskContext, title: string, category: string): Task {
   };
 }
 
-// A finished task leaves the dashboard. A repeating one goes back to the backlog for its next day.
-// `now` is needed only for a task with no steps, which is ticked itself.
-function complete(task: Task, today: string, now?: string): Task {
+// A closed task leaves the dashboard. A repeating one goes back to the backlog for its next day.
+// `now` is needed only for a task with no steps, which is ticked itself; `skipped` gives such a task up.
+// A task with steps is won't do when every one of them is.
+function complete(task: Task, today: string, now?: string, skipped = false): Task {
+  const wontDo = task.steps.length ? graph.allSkipped(task.steps) : skipped;
   const next = task.repeat ? nextDueOn(task.repeat, addDays(today, 1)) : null;
-  const lastTicks = !task.steps.length && now ? [{ title: task.title, at: now }] : next ? stepTicks(task.steps) : undefined;
-  const rest = { ...task, starred: false, waiting: null, blocked: undefined, lastTouchedOn: today, ...(lastTicks && { lastTicks }) };
-  if (!next) return { ...rest, doneOn: today };
-  return asLoose({ ...rest, steps: graph.restart(task.steps), pickedOn: null, clearedOn: today, scheduledFor: next });
+  const ticks = !task.steps.length && now ? [{ title: task.title, at: now }] : next ? stepTicks(task.steps) : undefined;
+  // What was given up leaves no record of work done.
+  const rest = { ...task, starred: false, waiting: null, blocked: undefined, wontDo: undefined, lastTouchedOn: today, ...(!wontDo && ticks && { lastTicks: ticks }) };
+  if (!next) return { ...rest, doneOn: today, ...(wontDo && { wontDo, ...(!task.steps.length && { lastTicks: undefined }) }) };
+  return asLoose({ ...rest, steps: graph.restart(task.steps), pickedOn: null, ...(!wontDo && { clearedOn: today }), scheduledFor: next });
 }
 
 // The step map decides whether a task with steps is finished.
 function withSteps(task: Task, steps: Step[], today: string): Task {
   const next = { ...task, steps, lastTouchedOn: today };
-  if (graph.finished(steps)) return task.doneOn ? next : complete(next, today);
-  return next.doneOn && steps.length ? { ...next, doneOn: null, pickedOn: next.pickedOn ?? today } : next;
+  if (graph.finished(steps)) return task.doneOn ? { ...next, wontDo: graph.allSkipped(steps) || undefined } : complete(next, today);
+  return next.doneOn && steps.length ? { ...next, doneOn: null, wontDo: undefined, pickedOn: next.pickedOn ?? today } : next;
 }
 
 function find(tasks: Task[], id: string): Task {
@@ -260,7 +263,8 @@ function release(tasks: Task[], taskId: string, stepId: string, ctx: TaskContext
     links: step.links,
     // When the task goes with its last step, what was said about the task goes along.
     ...withComments(joinComments(kept.length ? undefined : source.comments, step.comments)),
-    doneOn: step.state === "done" ? ctx.today : null,
+    doneOn: isClosed(step.state) ? ctx.today : null,
+    ...(step.state === "wontdo" && { wontDo: true }),
     ...stuckFields(step),
     sources: kept.length ? [] : source.sources,
   };
@@ -362,18 +366,40 @@ function when(chosen: string | null, repeat: Recurrence | null, today: string) {
   return next;
 }
 
-// The one place a status is chosen, for a step or a loose step.
+// Gives up a whole task: whatever is still open in it, and in the tasks it holds, is no longer needed.
+function giveUp(tasks: Task[], taskId: string, ctx: TaskContext): Task[] {
+  const task = find(tasks, taskId);
+  if (task.doneOn) {
+    if (task.wontDo) return tasks;
+    if (task.steps.length) throw new ActionError(`"${task.title}" is done. Set it to Open first`);
+    return replace(tasks, { ...task, wontDo: true, lastTicks: undefined, lastTouchedOn: ctx.today });
+  }
+  if (!task.steps.length) return replace(tasks, complete(task, ctx.today, undefined, true));
+  const open = task.steps.filter((s) => !isClosed(s.state));
+  // A card follows the task behind it, so that one is given up instead.
+  const rest = open.filter(isCard).reduce((next, card) => giveUp(next, card.subtaskId!, ctx), tasks);
+  const steps = open.filter((s) => !isCard(s)).reduce((next, s) => graph.skipStep(next, s.id, ctx.now), task.steps);
+  return replace(rest, withSteps(find(rest, taskId), steps, ctx.today));
+}
+
+// The one place a status is chosen: for a step, a loose step or a whole task.
 function setStatus(tasks: Task[], action: Extract<TaskAction, { type: "tasks.setStatus" }>, ctx: TaskContext): Task[] {
   const { taskId, stepId, status } = action;
   const note = action.note?.trim() || undefined;
   const task = find(tasks, taskId);
   const step = stepId === null ? null : graph.requireStep(task.steps, stepId);
   const run = (next: TaskAction) => applyToTasks(tasks, next, ctx);
-  const done = step ? step.state === "done" : task.doneOn !== null;
+  const closed = step ? isClosed(step.state) : task.doneOn !== null;
 
+  if (status === "wontdo") {
+    if (!step) return giveUp(tasks, taskId, ctx);
+    if (isCard(step)) return giveUp(tasks, step.subtaskId!, ctx);
+    return replace(tasks, withSteps(task, graph.skipStep(task.steps, step.id, ctx.now), ctx.today));
+  }
   if (status === "done") return run(step ? { type: "step.finish", taskId, stepId: step.id } : { type: "task.finish", taskId });
-  if (done) {
-    if (status !== "open") throw new ActionError(`"${step?.title ?? task.title}" is done. Set it to Open first`);
+  if (closed) {
+    const was = graph.closedAs(step ? step.state === "wontdo" : task.wontDo);
+    if (status !== "open") throw new ActionError(`"${step?.title ?? task.title}" is ${was}. Set it to Open first`);
     return run(step ? { type: "step.reopen", taskId, stepId: step.id } : { type: "task.reopen", taskId });
   }
   if (step) {
@@ -472,18 +498,18 @@ function changeTask(task: Task, action: Extract<TaskAction, OnTask>, tasks: Task
       picked();
       return asLoose(touched({ pickedOn: null, starred: false }));
     case "task.finish": {
-      if (task.doneOn) return task;
-      const open = task.steps.filter((s) => s.state !== "done").length;
+      // Something given up with no steps can still turn out to have been done.
+      if (task.doneOn && (!task.wontDo || task.steps.length)) return task;
+      const open = task.steps.filter((s) => !isClosed(s.state)).length;
       if (open) throw new ActionError(`${open} ${open === 1 ? "step is" : "steps are"} still open`);
       return complete(task, today, now);
     }
     case "task.reopen": {
       if (!task.doneOn) return task;
       // A loose step goes back to the backlog; a task goes back to the dashboard.
-      if (isLoose(task)) return touched({ doneOn: null, pickedOn: null });
-      const last = graph.lastSteps(task.steps);
-      const reopened = last.reduce((next, id) => graph.reopenStep(next, id), task.steps);
-      return touched({ doneOn: null, pickedOn: task.pickedOn ?? today, steps: reopened });
+      if (isLoose(task)) return touched({ doneOn: null, wontDo: undefined, pickedOn: null });
+      const reopened = graph.closingSteps(task.steps).reduce((next, id) => graph.reopenStep(next, id), task.steps);
+      return touched({ doneOn: null, wontDo: undefined, pickedOn: task.pickedOn ?? today, steps: reopened });
     }
     case "task.star": {
       if (!action.starred) return { ...task, starred: false };
@@ -545,7 +571,7 @@ function mirrorCards(tasks: Task[], ctx: TaskContext): Task[] {
         steps = graph.deleteStep(steps, card.id);
         continue;
       }
-      steps = graph.mirrorStep(steps, card.id, child.title, child.doneOn ? ctx.now : null);
+      steps = graph.mirrorStep(steps, card.id, child.title, child.doneOn ? (child.wontDo ? "wontdo" : "done") : null, ctx.now);
       if (child.lastTouchedOn > touchedOn) touchedOn = child.lastTouchedOn;
     }
     if (!steps.length && !task.isTask) return [];
@@ -554,12 +580,13 @@ function mirrorCards(tasks: Task[], ctx: TaskContext): Task[] {
   });
 }
 
-// Ticks everything that is still open inside a task.
+// Ticks everything that is still open inside a task, or all of one that was given up.
 function finishInside(tasks: Task[], task: Task, ctx: TaskContext): Task[] {
-  if (task.doneOn) return tasks;
+  if (task.doneOn && !task.wontDo) return tasks;
   // With no steps to tick, the task itself is finished.
   if (!task.steps.length) return replace(tasks, complete(task, ctx.today, ctx.now));
-  const steps = task.steps.reduce((next, step) => graph.finishStep(next, step.id, ctx.now), task.steps);
+  const left = task.doneOn ? task.steps : task.steps.filter((s) => !isClosed(s.state));
+  const steps = left.reduce((next, step) => graph.finishStep(next, step.id, ctx.now), task.steps);
   return replace(tasks, withSteps(task, steps, ctx.today));
 }
 
@@ -576,7 +603,7 @@ function throughCards(tasks: Task[], action: Extract<TaskAction, OnTask>, ctx: T
   }
   if (action.type === "step.update" && child) return replace(tasks, { ...child, title: named(action.title, "A task"), lastTouchedOn: ctx.today });
   if (action.type === "task.reopen" && task.doneOn && !isLoose(task)) {
-    const behind = graph.lastSteps(task.steps).flatMap((id) => task.steps.filter((s) => s.id === id && isCard(s)));
+    const behind = graph.closingSteps(task.steps).flatMap((id) => task.steps.filter((s) => s.id === id && isCard(s)));
     return behind.reduce((next, step) => reopened(next, find(next, step.subtaskId!), ctx), tasks);
   }
   return tasks;

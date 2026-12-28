@@ -24,6 +24,6 @@ export function statusSummary(statuses: ItemStatus[]) {
   const all = Object.keys(STATUS_LABELS) as ItemStatus[];
   const ticked = all.filter((s) => statuses.includes(s));
   if (ticked.length === 0 || ticked.length === all.length) return "All";
-  if (ticked.length === NOT_DONE.length && !ticked.includes("done")) return "Not done";
+  if (ticked.length === NOT_DONE.length && NOT_DONE.every((s) => ticked.includes(s))) return "Not done";
   return ticked.length > 2 ? `${ticked.length} ticked` : ticked.map((s) => STATUS_LABELS[s]).join(", ");
 }

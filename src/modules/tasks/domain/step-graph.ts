@@ -1,13 +1,18 @@
 import { ActionError } from "@/shared/errors/action-error";
 import { unblockedIds } from "@/shared/graph/unblocked";
 import { placesOf } from "./places";
-import type { Step, Task } from "./task";
+import { isClosed, type Step, type Task } from "./task";
 
 export type NewStep = Omit<Step, "dependsOn" | "state"> & { state?: Step["state"] };
 
-export const finished = (steps: Step[]) => steps.length > 0 && steps.every((s) => s.state === "done");
+export const finished = (steps: Step[]) => steps.length > 0 && steps.every((s) => isClosed(s.state));
+
+export const allSkipped = (steps: Step[]) => steps.length > 0 && steps.every((s) => s.state === "wontdo");
 
 export const isStuck = (step: Step) => step.state === "waiting" || step.state === "blocked";
+
+// How a closed step or task is named in messages.
+export const closedAs = (wontDo: boolean | undefined) => (wontDo ? "won't do" : "done");
 
 // The steps nothing else waits for: a step added at the end comes after all of them.
 export const lastSteps = (steps: Step[]) => {
@@ -23,22 +28,22 @@ export function requireStep(steps: Step[], id: string): Step {
 
 // The order is a guide, so a waiting or blocked step holds nothing back from a step that does not need it.
 function clearOf(steps: Step[]): Set<string> {
-  const passed = unblockedIds(steps, (s) => s.state === "done" || isStuck(s));
-  const done = unblockedIds(steps, (s) => s.state === "done");
-  return new Set(steps.filter((s) => (s.strict ? done : passed).has(s.id)).map((s) => s.id));
+  const passed = unblockedIds(steps, (s) => isClosed(s.state) || isStuck(s));
+  const closed = unblockedIds(steps, (s) => isClosed(s.state));
+  return new Set(steps.filter((s) => (s.strict ? closed : passed).has(s.id)).map((s) => s.id));
 }
 
-// Only a step that needs the earlier ones is locked, until every one of them is done.
+// Only a step that needs the earlier ones is locked, until every one of them is closed.
 function openIds(steps: Step[]): Set<string> {
-  const done = unblockedIds(steps, (s) => s.state === "done");
-  return new Set(steps.filter((s) => !s.strict || done.has(s.id)).map((s) => s.id));
+  const closed = unblockedIds(steps, (s) => isClosed(s.state));
+  return new Set(steps.filter((s) => !s.strict || closed.has(s.id)).map((s) => s.id));
 }
 
-// Waiting, blocked and done steps stay as they are; the others are ready or locked.
+// Waiting, blocked and closed steps stay as they are; the others are ready or locked.
 function unlock(steps: Step[]): Step[] {
   const open = openIds(steps);
   return steps.map((step) => {
-    if (step.state === "done" || isStuck(step)) return step;
+    if (isClosed(step.state) || isStuck(step)) return step;
     return { ...step, state: open.has(step.id) ? "ready" : "locked" };
   });
 }
@@ -62,7 +67,7 @@ function hasLoop(steps: Step[]): boolean {
   return steps.some((s) => visit(s.id, new Set()));
 }
 
-const underWay = (step: Step) => step.state === "done" || step.state === "waiting";
+const underWay = (step: Step) => isClosed(step.state) || step.state === "waiting";
 
 // Every change to the links goes through here, so the map can never become impossible.
 // A step finished early already has unfinished work before it; an edit may not put any in front of the others.
@@ -83,8 +88,8 @@ const unique = (ids: string[]) => [...new Set(ids)];
 // `rowAfter` places it in the row: after that step, at the front for null, at the end when left out.
 export function addStep(steps: Step[], step: NewStep, after: string[], before: string[], rowAfter?: string | null): Step[] {
   [...after, ...before].forEach((id) => requireStep(steps, id));
-  const done = steps.find((s) => before.includes(s.id) && s.state === "done");
-  if (done) throw new ActionError(`"${done.title}" is already under way, so nothing unfinished can come before it`);
+  const closed = steps.find((s) => before.includes(s.id) && isClosed(s.state));
+  if (closed) throw new ActionError(`"${closed.title}" is already under way, so nothing unfinished can come before it`);
   const rewired = steps.map((s) =>
     before.includes(s.id) ? { ...s, dependsOn: unique([...s.dependsOn.filter((d) => !after.includes(d)), step.id]) } : s,
   );
@@ -132,8 +137,8 @@ function reseat(steps: Step[], from: string[], to: string[]): Step[] {
 }
 
 function requireMovable(steps: Step[], ids: string[]) {
-  const done = ids.map((id) => requireStep(steps, id)).find((s) => s.state === "done");
-  if (done) throw new ActionError(`"${done.title}" is done, so it stays where it is`);
+  const closed = ids.map((id) => requireStep(steps, id)).find((s) => isClosed(s.state));
+  if (closed) throw new ActionError(`"${closed.title}" is ${closedAs(closed.state === "wontdo")}, so it stays where it is`);
 }
 
 // Two steps trade places: in the row, and in what they wait for and what waits for them.
@@ -143,13 +148,13 @@ export function swapSteps(steps: Step[], id: string, withId: string): Step[] {
   return reseat(steps, [id, withId], [withId, id]);
 }
 
-// One step is dragged onto another; those in between shift along. Done steps do not move.
+// One step is dragged onto another; those in between shift along. Closed steps do not move.
 export function moveStep(steps: Step[], id: string, ontoId: string): Step[] {
   if (id === ontoId) return steps;
   requireMovable(steps, [id, ontoId]);
   const open = placesOf(steps)
     .flat()
-    .filter((s) => s.state !== "done")
+    .filter((s) => !isClosed(s.state))
     .map((s) => s.id);
   const order = open.filter((other) => other !== id);
   order.splice(open.indexOf(ontoId), 0, id);
@@ -167,6 +172,12 @@ export function finishStep(steps: Step[], id: string, at: string): Step[] {
   return change(steps, id, { state: "done", doneAt: at, ...(step.state === "blocked" && { note: undefined }) });
 }
 
+// Given up: no longer needed. Like a finished step, it stops holding others back.
+export function skipStep(steps: Step[], id: string, at: string): Step[] {
+  if (requireStep(steps, id).state === "wontdo") return steps;
+  return change(steps, id, { state: "wontdo", doneAt: at, note: undefined, waitingSince: undefined });
+}
+
 export function waitStep(steps: Step[], id: string, note: string | undefined, at: string): Step[] {
   const step = requireStep(steps, id);
   const workable = step.state === "ready" || step.state === "waiting" || (step.state === "blocked" && openIds(steps).has(id));
@@ -176,7 +187,7 @@ export function waitStep(steps: Step[], id: string, note: string | undefined, at
 
 export function blockStep(steps: Step[], id: string, note: string | undefined): Step[] {
   const step = requireStep(steps, id);
-  if (step.state === "done") throw new ActionError(`"${step.title}" is done, so it cannot be blocked`);
+  if (isClosed(step.state)) throw new ActionError(`"${step.title}" is ${closedAs(step.state === "wontdo")}, so it cannot be blocked`);
   return change(steps, id, { state: "blocked", note, waitingSince: undefined });
 }
 
@@ -194,17 +205,24 @@ export function setStrict(steps: Step[], id: string, strict: boolean): Step[] {
 
 export function reopenStep(steps: Step[], id: string): Step[] {
   const step = requireStep(steps, id);
-  if (step.state !== "done") return steps;
+  if (!isClosed(step.state)) return steps;
   return change(steps, id, { state: "ready", doneAt: undefined, note: undefined, waitingSince: undefined });
 }
 
+// What closed a task, so what opening it brings back: the steps given up at that moment, or else its last ones.
+export function closingSteps(steps: Step[]): string[] {
+  const latest = steps.reduce((found, s) => (s.doneAt && s.doneAt > found ? s.doneAt : found), "");
+  const givenUp = steps.filter((s) => s.state === "wontdo" && s.doneAt === latest);
+  return givenUp.length ? givenUp.map((s) => s.id) : lastSteps(steps);
+}
+
 // A card shows the state of the task it stands for. Returns the same list when nothing differs.
-export function mirrorStep(steps: Step[], id: string, title: string, doneAt: string | null): Step[] {
+export function mirrorStep(steps: Step[], id: string, title: string, closed: "done" | "wontdo" | null, at: string): Step[] {
   const step = requireStep(steps, id);
-  const done = doneAt !== null;
-  if (step.title === title && (step.state === "done") === done) return steps;
-  if (done) return change(steps, id, { title, state: "done", doneAt: step.doneAt ?? doneAt });
-  return change(steps, id, { title, ...(step.state === "done" && { state: "ready", doneAt: undefined }) });
+  const was = isClosed(step.state) ? step.state : null;
+  if (step.title === title && was === closed) return steps;
+  if (closed) return change(steps, id, { title, state: closed, doneAt: was === closed ? step.doneAt : at });
+  return change(steps, id, { title, ...(was && { state: "ready", doneAt: undefined }) });
 }
 
 // A repeating task starts over with the same map.

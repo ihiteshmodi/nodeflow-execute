@@ -7,16 +7,17 @@ import { isLoose, mergedNotes } from "@/modules/tasks/domain/loose-step";
 import { isCard, isOwnStep, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { placesOf } from "@/modules/tasks/domain/places";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
-import type { Step, StepState, Task } from "@/modules/tasks/domain/task";
+import { isClosed, type Step, type StepState, type Task } from "@/modules/tasks/domain/task";
 import type { Action } from "@/modules/state/actions";
 import type { AppState } from "@/modules/state/app-state";
 
-const PILLS: Record<StepState, "Ready" | "Locked" | "Waiting" | "Blocked" | "Done"> = {
+const PILLS: Record<StepState, "Ready" | "Locked" | "Waiting" | "Blocked" | "Done" | "Won't do"> = {
   ready: "Ready",
   locked: "Locked",
   waiting: "Waiting",
   blocked: "Blocked",
   done: "Done",
+  wontdo: "Won't do",
 };
 
 // The notes, links and comments the window shows for a task, one of its steps, or a single step.
@@ -31,11 +32,11 @@ function contentOf(task: Task, step?: Step) {
     : { details: task.details, links: task.links, comments: task.comments ?? [] };
 }
 
-// The steps in the order the dashboard shows them. Finished ones are folded away, all but the last.
+// The steps in the order the dashboard shows them. Closed ones are folded away, all but the last.
 function stepList(task: Task, tasks: Task[]) {
   const ordered = placesOf(task.steps).flat();
   const last = ordered.reduce<Step | null>(
-    (latest, s) => (s.state === "done" && (!latest || (s.doneAt ?? "") >= (latest.doneAt ?? "")) ? s : latest),
+    (latest, s) => (isClosed(s.state) && (!latest || (s.doneAt ?? "") >= (latest.doneAt ?? "")) ? s : latest),
     null,
   );
   const followers = (id: string) => task.steps.filter((s) => s.dependsOn.includes(id)).map((s) => s.id);
@@ -48,8 +49,8 @@ function stepList(task: Task, tasks: Task[]) {
       number: i + 1,
       title: step.title,
       pill: PILLS[step.state],
-      done: step.state === "done",
-      folded: step.state === "done" && step !== last,
+      done: isClosed(step.state), // done, or given up
+      folded: isClosed(step.state) && step !== last,
       cardTaskId: step.subtaskId ?? null,
       followers: followers(step.id), // what a step added after this one goes in front of
       notes: Boolean(content.details.trim()),
@@ -72,7 +73,7 @@ export function presentWindow(state: AppState, today: string, panel: { taskId: s
   const parent = parentOf(state.tasks, task.id);
   const item = step ?? task;
   const repeat = repeatChoiceOf(task.repeat);
-  const minutes = task.steps.filter((s) => !isCard(s) && s.state !== "done").reduce((sum, s) => sum + (s.minutes ?? 0), 0);
+  const minutes = task.steps.filter((s) => !isCard(s) && !isClosed(s.state)).reduce((sum, s) => sum + (s.minutes ?? 0), 0);
   const looseReason = task.blocked?.note ?? task.waiting?.note ?? "";
   const stepReason = step?.state === "waiting" || step?.state === "blocked" ? (step.note ?? "") : "";
   const content = contentOf(task, step);

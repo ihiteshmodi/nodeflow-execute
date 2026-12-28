@@ -3,7 +3,8 @@
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Clock, FileText, Lock, MessageSquare, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { formatMinutes } from "@/modules/tasks/domain/minutes";
-import { sessionGroup } from "@/modules/tasks/domain/task";
+import { isClosed, sessionGroup } from "@/modules/tasks/domain/task";
+import { SkippedCount } from "@/modules/tasks/skipped-count";
 import type { NodeView, TaskBoxView } from "@/modules/tasks/dashboard/dashboard-presenter";
 import { cardClarity, veil, type Clarity } from "@/modules/tasks/focus-moment/focus-moment";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
@@ -19,6 +20,7 @@ const STYLES = {
   waiting: "border-wait",
   blocked: "border-alert shadow-[0_0_14px_rgba(239,68,68,0.35)]",
   locked: "border-line text-muted",
+  wontdo: "border-skip",
 };
 
 // A card that is a whole task looks like a stack of cards.
@@ -69,7 +71,7 @@ export function StepMap({ box, focusing = false }: { box: TaskBoxView; focusing?
                 <div className="relative flex h-40 w-5 shrink-0 items-center justify-center">
                   {linked && (
                     <span
-                      className={`absolute top-1/2 w-full border-t-2 ${previous!.every((n) => n.state === "done") ? "border-done" : "border-dashed border-line"}`}
+                      className={`absolute top-1/2 w-full border-t-2 ${previous!.every((n) => isClosed(n.state)) ? "border-done" : "border-dashed border-line"}`}
                     />
                   )}
                   {place && place.hiddenBefore > 0 && <Hidden count={place.hiddenBefore} onShow={() => reveal(index)} />}
@@ -211,7 +213,7 @@ function StepCard({
   const [note, setNote] = useState("");
   const flash = flashStepId === node.stepId ? "animate-pulse ring-2 ring-done" : "";
   const ids = { taskId: box.id, stepId: node.stepId };
-  const open = node.state !== "done";
+  const open = !isClosed(node.state);
   const swap = (stepId: string, withId: string) => void app.dispatch({ type: "step.swap", taskId: box.id, stepId, withId });
 
   function focus() {
@@ -255,6 +257,7 @@ function StepCard({
           )}
           <span className="line-clamp-4 min-w-0 flex-1 break-words">
             {node.state === "done" && "✓ "}
+            {node.state === "wontdo" && "✕ "}
             {node.title}
           </span>
           {node.hasDetails && <FileText size={13} className="mt-0.5 shrink-0 text-muted" />}
@@ -268,17 +271,20 @@ function StepCard({
 
         {inner && (
           <>
-            <div className="my-1 h-1 overflow-hidden rounded-full bg-line">
+            <div className="my-1 flex h-1 overflow-hidden rounded-full bg-line">
               <div className="h-full bg-done" style={{ width: `${inner.total ? (inner.done / inner.total) * 100 : 0}%` }} />
+              <div className="h-full bg-skip" style={{ width: `${inner.total ? (inner.skipped / inner.total) * 100 : 0}%` }} />
             </div>
             <div className="text-xs text-muted">
-              {inner.done} of {inner.total} · {expanded ? "close" : "open"}
+              {inner.done} of {inner.total}
+              <SkippedCount count={inner.skipped} /> · {expanded ? "close" : "open"}
               {inner.blocked > 0 && <span className="text-alert"> · ⛔ {inner.blocked}</span>}
             </div>
           </>
         )}
         {node.state === "done" && <div className="text-xs text-done">done</div>}
-        {node.minutes !== null && node.state !== "done" && <div className="text-xs text-muted">{formatMinutes(node.minutes)}</div>}
+        {node.state === "wontdo" && <div className="text-xs text-skip">won&apos;t do</div>}
+        {node.minutes !== null && !isClosed(node.state) && <div className="text-xs text-muted">{formatMinutes(node.minutes)}</div>}
         {node.stuckLabel && (
           <div className={`truncate text-xs ${node.state === "blocked" ? "text-alert" : "text-wait"}`} title={node.stuckLabel}>
             {node.state === "blocked" && "⛔ "}

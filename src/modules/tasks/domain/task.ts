@@ -2,10 +2,13 @@ import type { Recurrence } from "@/modules/execution/recurrence/recurrence";
 import type { Comment } from "./comments";
 import type { Group } from "./groups";
 
-export type StepState = "locked" | "ready" | "waiting" | "blocked" | "done";
+export type StepState = "locked" | "ready" | "waiting" | "blocked" | "done" | "wontdo";
 
 // The status a person sets; "open" covers both next and locked.
-export type ItemStatus = "open" | "waiting" | "blocked" | "done";
+export type ItemStatus = "open" | "waiting" | "blocked" | "done" | "wontdo";
+
+// Nothing is left to do on it: it was done, or given up as not needed.
+export const isClosed = (state: StepState | ItemStatus) => state === "done" || state === "wontdo";
 
 export interface Step {
   id: string;
@@ -20,7 +23,7 @@ export interface Step {
   strict?: boolean; // needs the earlier steps done; otherwise waiting or blocked ones hold nothing back
   note?: string; // what it is waiting for, or why it is blocked
   waitingSince?: string; // ISO; kept after it is done, for the waiting report
-  doneAt?: string;
+  doneAt?: string; // when it was closed, as done or as won't do
   comments?: Comment[];
 }
 
@@ -41,7 +44,8 @@ export interface Task {
   comments?: Comment[]; // on the task itself, or on a loose step
   steps: Step[];
   pickedOn: string | null; // null means it is in the backlog
-  doneOn: string | null;
+  doneOn: string | null; // the day it was closed
+  wontDo?: true; // set only with doneOn: closed without any of it being done
   clearedOn?: string; // the day a repeating task was last finished
   lastTicks?: Tick[]; // tick times its steps cannot hold: repeating clears them, and it may have no steps
   starred: boolean;

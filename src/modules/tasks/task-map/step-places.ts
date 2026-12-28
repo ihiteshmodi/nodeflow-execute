@@ -1,4 +1,4 @@
-import type { StepState } from "@/modules/tasks/domain/task";
+import { isClosed, type StepState } from "@/modules/tasks/domain/task";
 
 export const VISIBLE_PLACES = 4;
 const ARROW_JUMP = 2;
@@ -20,12 +20,12 @@ export interface HomePlace<T> {
 const isStuck = (node: Progress) => node.state === "waiting" || node.state === "blocked";
 
 // What a box shows until the arrows are used: stuck steps where they are, only the step
-// finished last, and the open ones around it, so finished work never crowds out the rest.
+// closed last (done or won't do), and the open ones around it, so closed work never crowds out the rest.
 export function homeView<T extends Progress>(places: T[][]): { places: HomePlace<T>[]; hiddenAfter: number; partial: boolean } {
-  const done = places.flat().filter((n) => n.state === "done");
-  const last = done.reduce<T | null>((latest, n) => (!latest || (n.doneAt ?? "") >= (latest.doneAt ?? "") ? n : latest), null);
+  const closed = places.flat().filter((n) => isClosed(n.state));
+  const last = closed.reduce<T | null>((latest, n) => (!latest || (n.doneAt ?? "") >= (latest.doneAt ?? "") ? n : latest), null);
   const compact = places
-    .map((nodes, index) => ({ index, nodes: nodes.filter((n) => n.state !== "done" || n === last) }))
+    .map((nodes, index) => ({ index, nodes: nodes.filter((n) => !isClosed(n.state) || n === last) }))
     .filter((place) => place.nodes.length);
 
   const lastPlace = last ? compact.find((place) => place.nodes.includes(last)) : undefined;
@@ -37,7 +37,7 @@ export function homeView<T extends Progress>(places: T[][]): { places: HomePlace
   const chosen = [...kept, ...nearest.slice(0, VISIBLE_PLACES - kept.length)].sort((a, b) => a.index - b.index);
 
   const tucked = (start: number, end: number) =>
-    places.slice(start, end).flat().filter((n) => n.state === "done" && n !== last).length;
+    places.slice(start, end).flat().filter((n) => isClosed(n.state) && n !== last).length;
   return {
     places: chosen.map((place, i) => ({ ...place, hiddenBefore: tucked(i ? chosen[i - 1].index + 1 : 0, place.index + 1) })),
     hiddenAfter: tucked((chosen.at(-1)?.index ?? -1) + 1, places.length),
@@ -50,7 +50,7 @@ export function homeView<T extends Progress>(places: T[][]): { places: HomePlace
 export function between(left: { stepId: string | null }[], right: { stepId: string | null; state: StepState; dependsOn: string[] }[]) {
   const leftIds = new Set(left.map((n) => n.stepId));
   const followers = right.filter((n) => n.dependsOn.some((d) => leftIds.has(d)));
-  if (!followers.length || followers.some((n) => n.state === "done" || n.state === "waiting")) return null;
+  if (!followers.length || followers.some((n) => isClosed(n.state) || n.state === "waiting")) return null;
   return {
     after: [...new Set(followers.flatMap((n) => n.dependsOn.filter((d) => leftIds.has(d))))],
     before: followers.map((n) => n.stepId!),
@@ -65,7 +65,7 @@ interface Card {
 
 // What the "+" in front of a place does; `left` is the place before it, if any. Null when nothing may go there.
 export function spotBefore(left: Card[] | null, right: Card[]) {
-  if (right.some((n) => n.state === "done")) return null;
+  if (right.some((n) => isClosed(n.state))) return null;
   const rowAfter = left?.at(-1)?.stepId ?? null;
   const leftIds = new Set(left?.map((n) => n.stepId));
   // Linked places get the new step into the chain; otherwise it takes on no lock that was not there already.

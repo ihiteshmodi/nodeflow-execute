@@ -1,4 +1,5 @@
 import type { NodeView } from "@/modules/tasks/dashboard/dashboard-presenter";
+import { isClosed } from "@/modules/tasks/domain/task";
 
 export type Clarity = "clear" | "faint" | "blurred";
 
@@ -29,10 +30,10 @@ export function cardClarity(places: NodeView[][]): Record<string, Clarity> {
   const live = (node: NodeView, place: number) => stuck(node) || holds(node) || (node.state === "ready" && place === doNow);
   const lastLive = places.reduce((found, place, i) => (place.some((n) => live(n, i)) ? i : found), -1);
   const current = doNow === -1 ? lastLive : doNow;
-  const next = places.findIndex((place, i) => i > current && place.some((n) => n.state !== "done" && !live(n, i)));
+  const next = places.findIndex((place, i) => i > current && place.some((n) => !isClosed(n.state) && !live(n, i)));
   return Object.fromEntries(
     places.flatMap((place, i) =>
-      place.map((n) => [n.stepId, live(n, i) ? "clear" : i === next && n.state !== "done" ? "faint" : "blurred"]),
+      place.map((n) => [n.stepId, live(n, i) ? "clear" : i === next && !isClosed(n.state) ? "faint" : "blurred"]),
     ),
   );
 }

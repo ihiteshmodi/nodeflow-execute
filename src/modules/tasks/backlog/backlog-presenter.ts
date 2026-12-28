@@ -3,7 +3,7 @@ import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { categoryGroup, groupOf, type Group, type GroupFilter } from "@/modules/tasks/domain/groups";
 import { onBoard } from "@/modules/tasks/domain/board";
-import type { ItemStatus, Step, Task } from "@/modules/tasks/domain/task";
+import { isClosed, type ItemStatus, type Step, type Task } from "@/modules/tasks/domain/task";
 import type { AppState } from "@/modules/state/app-state";
 import { formatDay, localDate } from "@/shared/calendar/calendar-day";
 import { NOT_DONE } from "./backlog-filters";
@@ -11,13 +11,15 @@ import { NOT_DONE } from "./backlog-filters";
 export type BacklogSection = "steps" | "tasks";
 export type Sort = "recent" | "name" | "time";
 
-export const looseStatus = (task: Task): ItemStatus => (task.doneOn ? "done" : task.blocked ? "blocked" : task.waiting ? "waiting" : "open");
+const closedStatus = (task: Task): ItemStatus => (task.wontDo ? "wontdo" : "done");
+
+export const looseStatus = (task: Task): ItemStatus => (task.doneOn ? closedStatus(task) : task.blocked ? "blocked" : task.waiting ? "waiting" : "open");
 
 export const stepStatus = (step: Step): ItemStatus => (step.state === "locked" || step.state === "ready" ? "open" : step.state);
 
 // A task's status comes from its steps, including those of the tasks inside it.
 export function projectStatus(task: Task, tasks: Task[]): ItemStatus {
-  if (task.doneOn) return "done";
+  if (task.doneOn) return closedStatus(task);
   const steps = task.steps.flatMap((step) => (isCard(step) ? (tasks.find((t) => t.id === step.subtaskId)?.steps ?? []) : [step]));
   return steps.some((s) => s.state === "blocked") ? "blocked" : steps.some((s) => s.state === "waiting") ? "waiting" : "open";
 }
@@ -47,6 +49,7 @@ function entryRow(task: Task, group: Group, today: string) {
     reason: task.blocked?.note ?? task.waiting?.note ?? null,
     steps: task.steps.length,
     stepsDone: task.steps.filter((s) => s.state === "done").length,
+    stepsSkipped: task.steps.filter((s) => s.state === "wontdo").length,
     picked: task.pickedOn !== null && !task.doneOn,
     idle: idleDays(task, today),
     due: isDue(task, today),
@@ -79,6 +82,7 @@ function stepRow(task: Task, step: Step, group: Group, path: string, today: stri
     reason: step.state === "blocked" || step.state === "waiting" ? (step.note ?? null) : null,
     steps: 0,
     stepsDone: 0,
+    stepsSkipped: 0,
     due: false,
     when: null,
     repeats: false,
@@ -92,9 +96,9 @@ function stepRow(task: Task, step: Step, group: Group, path: string, today: stri
 export interface Inside {
   id: string;
   title: string;
-  done: boolean;
+  done: boolean; // done, or given up
   // Set when the card is a task of its own.
-  task: { id: string; done: number; total: number; picked: boolean; inside: Inside[] } | null;
+  task: { id: string; done: number; skipped: number; total: number; picked: boolean; inside: Inside[] } | null;
 }
 
 // The cards of a task, with what is in the ones that are tasks themselves.
@@ -104,11 +108,12 @@ function insideOf(task: Task, tasks: Task[]): Inside[] {
     return {
       id: step.id,
       title: step.title,
-      done: step.state === "done",
+      done: isClosed(step.state),
       task: child
         ? {
             id: child.id,
             done: child.steps.filter((s) => s.state === "done").length,
+            skipped: child.steps.filter((s) => s.state === "wontdo").length,
             total: child.steps.length,
             picked: child.pickedOn !== null && !child.doneOn,
             inside: insideOf(child, tasks),
@@ -186,11 +191,11 @@ export function presentBacklog(
   );
   const names = [...new Set(listed.map((r) => r.category))].sort();
   const shown = listed.filter((r) => (!options.category || r.category === options.category) && r.text.toLowerCase().includes(wanted));
-  // Choices follow only done or not done, so that ticking one status does not drop the chosen task from the list.
-  const showsDone = statuses.length === 0 || statuses.includes("done");
-  const showsNotDone = statuses.length === 0 || statuses.some((s) => s !== "done");
+  // Choices follow only closed or not, so that ticking one status does not drop the chosen task from the list.
+  const showsClosed = statuses.length === 0 || statuses.some(isClosed);
+  const showsOpen = statuses.length === 0 || statuses.some((s) => !isClosed(s));
   const titles = new Map(
-    inGroup.filter((r) => r.assigned && (r.status === "done" ? showsDone : showsNotDone)).map((r) => [r.taskId, r.taskTitle!]),
+    inGroup.filter((r) => r.assigned && (isClosed(r.status) ? showsClosed : showsOpen)).map((r) => [r.taskId, r.taskTitle!]),
   );
   const position = new Map(state.tasks.map((t, i) => [t.id, i]));
 

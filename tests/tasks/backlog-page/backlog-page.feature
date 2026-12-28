@@ -34,7 +34,7 @@ Feature: A calm backlog page
     Given only Blocked is ticked
     When "Clear" is used in the status menu
     Then nothing is ticked, the button reads "Status: All"
-    And the Open, Waiting, Blocked and Done steps are shown
+    And the Open, Waiting, Blocked, Done and Won't do steps are shown
 
   Scenario: A finished task inside a listed task is not listed twice
     Given a finished task inside an open task

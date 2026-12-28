@@ -166,7 +166,7 @@ describe("backlog filters", () => {
 
   it.each<[ItemStatus[], string]>([
     [[], "All"],
-    [["done", "blocked", "waiting", "open"], "All"],
+    [["done", "wontdo", "blocked", "waiting", "open"], "All"],
     [["blocked", "open", "waiting"], "Not done"],
     [["done", "open"], "Open, Done"],
     [["blocked"], "Blocked"],

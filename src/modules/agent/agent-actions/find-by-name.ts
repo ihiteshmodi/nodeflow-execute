@@ -1,7 +1,7 @@
 import type { AppState, Routine } from "@/modules/state/app-state";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { isOwnStep } from "@/modules/tasks/domain/nesting";
-import type { Step, Task } from "@/modules/tasks/domain/task";
+import { isClosed, type Step, type Task } from "@/modules/tasks/domain/task";
 import { ActionError } from "@/shared/errors/action-error";
 
 // A name that matched nothing, or more than one thing; `choices` tells the agent what to send instead.
@@ -83,7 +83,7 @@ function inside(task: Task, step: Step): Candidate<Item> {
     value: { task, step },
     ids: [step.id],
     name: step.title,
-    details: { what: "step", task: task.title, category: step.category ?? task.category, finished: step.state === "done" },
+    details: { what: "step", task: task.title, category: step.category ?? task.category, finished: isClosed(step.state) },
   };
 }
 

@@ -1,5 +1,6 @@
 import { formatMinutes } from "@/modules/tasks/domain/minutes";
 import type { Task } from "@/modules/tasks/domain/task";
+import { STATUS_LABELS } from "@/modules/tasks/status-labels";
 import type { Action } from "./actions";
 import type { AppState, Routine } from "./app-state";
 
@@ -96,7 +97,7 @@ export function describe(before: AppState, after: AppState, action: Action): str
       return `Resumed "${step?.title}"`;
     case "tasks.setStatus": {
       const name = step?.title ?? task?.title;
-      return `Set "${name}" to ${action.status[0].toUpperCase()}${action.status.slice(1)}`;
+      return `Set "${name}" to ${STATUS_LABELS[action.status]}`;
     }
     case "task.schedule":
       return `Changed the date of "${task?.title}"`;

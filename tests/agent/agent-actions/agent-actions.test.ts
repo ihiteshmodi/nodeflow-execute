@@ -332,6 +332,13 @@ describe("the other functions", () => {
     expect((await task("Fix fence")).doneOn).toBeNull();
   });
 
+  it("gives up a step as won't do", async () => {
+    await ok("wont_do", { items: ["Buy latch"] });
+
+    expect(await stepState("Gate latch", "Buy latch")).toBe("wontdo");
+    expect((await ok("list_tasks")).data).toMatchObject({ tasks: expect.arrayContaining([expect.objectContaining({ steps: "0 of 2 done, 1 won't do" })]) });
+  });
+
   it("ticks a routine step once, however often it is asked", async () => {
     await service.act({ type: "routine.create", kind: "chain", title: "Skin", cadence: { kind: "every_day" }, steps: [{ title: "Serum", dependsOn: [] }] });
 

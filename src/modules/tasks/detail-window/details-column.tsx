@@ -5,9 +5,8 @@ import { useState, type ReactNode } from "react";
 import { REPEAT_OPTIONS, repeatRule, type RepeatOption } from "@/modules/tasks/backlog/repeat-options";
 import { GROUP_LABELS } from "@/modules/tasks/domain/groups";
 import { formatMinutes } from "@/modules/tasks/domain/minutes";
-import type { ItemStatus } from "@/modules/tasks/domain/task";
-import { STATUS_LABELS } from "@/modules/tasks/status-labels";
-import { STATUS_STYLES, StatusSelect } from "@/modules/tasks/status-select";
+import { isClosed, type ItemStatus } from "@/modules/tasks/domain/task";
+import { StatusSelect } from "@/modules/tasks/status-select";
 import { TimePicker } from "@/modules/tasks/time-picker";
 import { useApp, useAppView } from "@/shared/composition/app-provider";
 import { addDays } from "@/shared/calendar/calendar-day";
@@ -37,9 +36,12 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
       <h3 className="text-sm font-semibold">Details</h3>
       {mode === "task" ? (
         <Setting label="Status">
-          <span className={`pill ${STATUS_STYLES[view.status]}`} title="Comes from its steps">
-            {STATUS_LABELS[view.status]}
-          </span>
+          <StatusSelect
+            status={view.status}
+            label="Status"
+            hasSteps={view.steps.length > 0}
+            onChange={(status) => void app.dispatch({ type: "tasks.setStatus", taskId, stepId: null, status })}
+          />
           {view.done && (
             <button type="button" className="btn-ghost py-0.5 text-xs" onClick={() => void app.dispatch({ type: "task.reopen", taskId })}>
               Reopen
@@ -100,7 +102,7 @@ export function DetailsColumn({ view, category }: { view: WindowView; category: 
           </button>
         </Setting>
       )}
-      {mode !== "task" && !view.done && view.status !== "done" && <MoveToTask view={view} />}
+      {mode !== "task" && !view.done && !isClosed(view.status) && <MoveToTask view={view} />}
 
       {view.section && !isStep && <p className="text-xs break-words text-muted">From section: {view.section}</p>}
       {view.parent && !isStep && (

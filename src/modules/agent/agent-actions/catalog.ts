@@ -7,7 +7,7 @@ import { looseStatus, projectStatus } from "@/modules/tasks/backlog/backlog-pres
 import { repeatRule, type RepeatOption } from "@/modules/tasks/backlog/repeat-options";
 import { isLoose } from "@/modules/tasks/domain/loose-step";
 import { lastSteps } from "@/modules/tasks/domain/step-graph";
-import { taskStatus, type Task } from "@/modules/tasks/domain/task";
+import { isClosed, taskStatus, type Task } from "@/modules/tasks/domain/task";
 import { addDays, weekdayOf } from "@/shared/calendar/calendar-day";
 import { ActionError } from "@/shared/errors/action-error";
 import { findEntry, findItem, findOrNewEntry, findRoutine, findStepOf, namesake, NameError, type Item } from "./find-by-name";
@@ -147,20 +147,21 @@ function held(task: Task, tasks: Task[]) {
 
 function summary(task: Task, tasks: Task[]) {
   const done = task.steps.filter((s) => s.state === "done").length;
+  const skipped = task.steps.filter((s) => s.state === "wontdo").length;
   const holding = held(task, tasks);
   return {
     name: task.title,
     kind: isLoose(task) || namesake(task) ? "loose step" : "task",
     category: task.category,
-    status: taskStatus(task),
+    status: task.wontDo ? "wontdo" : taskStatus(task),
     ...(holding && { held: holding }),
-    ...(task.steps.length > 1 && { steps: `${done} of ${task.steps.length} done` }),
+    ...(task.steps.length > 1 && { steps: `${done} of ${task.steps.length} done${skipped ? `, ${skipped} won't do` : ""}` }),
     ...(task.starred && { starred: true }),
     ...(task.scheduledFor && { date: task.scheduledFor }),
   };
 }
 
-const STATUSES = ["open", "backlog", "doing", "waiting", "blocked", "done", "all"] as const;
+const STATUSES = ["open", "backlog", "doing", "waiting", "blocked", "done", "wontdo", "all"] as const;
 
 function listTasks({ state }: StateView, args: Args) {
   const show = optional(args, "show") ?? "open";
@@ -172,7 +173,7 @@ function listTasks({ state }: StateView, args: Args) {
     .map((name) => ({ name, count: open.filter((t) => t.category === name).length }));
   const tasks = state.tasks.filter((t) => {
     const status = taskStatus(t);
-    const matches = status === show || held(t, state.tasks) === show;
+    const matches = show === "wontdo" ? t.wontDo === true : (status === show && !t.wontDo) || held(t, state.tasks) === show;
     if (show === "open" ? status === "done" : show !== "all" && !matches) return false;
     if (category && t.category.toLowerCase() !== category) return false;
     return [t.title, ...t.steps.map((s) => s.title)].some((title) => title.toLowerCase().includes(search));
@@ -242,7 +243,7 @@ function putUnder(view: StateView, args: Args, apply: Apply) {
     for (const source of sources) {
       const step = stepOf(source);
       const current = state.tasks.find((t) => t.id === target.id)!;
-      const underWay = step?.state === "done" || step?.state === "waiting";
+      const underWay = step && (isClosed(step.state) || step.state === "waiting");
       run({
         type: "step.take",
         taskId: target.id,
@@ -493,6 +494,14 @@ export const FUNCTIONS: AgentFunction[] = [
       const step = stepOf(item);
       return step ? { type: "step.finish", taskId: item.task.id, stepId: step.id } : { type: "task.finish", taskId: item.task.id };
     }),
+  },
+  {
+    name: "wont_do",
+    description: "Give up steps or tasks that are no longer needed; a repeating one is only skipped this time.",
+    parameters: inputs(itemInputs("steps or tasks"), ["items"]),
+    example: { items: ["Measure gate"] },
+    kind: "change",
+    run: each("Marked won't do", (item) => ({ type: "tasks.setStatus", taskId: item.task.id, stepId: stepOf(item)?.id ?? null, status: "wontdo" })),
   },
   {
     name: "reopen",

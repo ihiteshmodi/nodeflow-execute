@@ -17,6 +17,7 @@ const PILL_STYLES: Record<StepLine["pill"], string> = {
   Waiting: "border-wait text-wait",
   Blocked: "border-alert text-alert",
   Done: "border-done text-done",
+  "Won't do": "border-skip text-skip",
 };
 
 export function StepList({ view }: { view: WindowView }) {
@@ -123,7 +124,7 @@ function StepRow({
         type="button"
         className="shrink-0 cursor-grab text-muted hover:text-ink disabled:cursor-default disabled:opacity-30"
         aria-label={`Move ${step.title}`}
-        title={step.done ? "Done steps stay where they are" : "Drag, or use the up and down keys"}
+        title={step.done ? "Finished steps stay where they are" : "Drag, or use the up and down keys"}
         disabled={step.done}
         draggable={!step.done}
         onDragStart={(event) => {

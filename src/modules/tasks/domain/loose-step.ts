@@ -1,5 +1,5 @@
 import { joinComments, withComments } from "./comments";
-import type { Step, Task } from "./task";
+import { isClosed, type Step, type Task } from "./task";
 
 // A step in no task. A task with no steps yet is not one.
 export const isLoose = (task: Task) => !task.isTask && task.steps.length === 0;
@@ -21,7 +21,7 @@ export function withOwnStep(task: Task, stepId: string, doneAt?: string): Task {
     ...(task.minutes && { minutes: task.minutes }),
     ...withComments(task.comments ?? []),
   };
-  if (task.doneOn) step = { ...step, state: "done", doneAt };
+  if (task.doneOn) step = { ...step, state: task.wontDo ? "wontdo" : "done", doneAt };
   else if (task.blocked) step = { ...step, state: "blocked", note: task.blocked.note };
   else if (task.waiting) step = { ...step, state: "waiting", note: task.waiting.note, waitingSince: task.waiting.since };
   return { ...task, steps: [step], details: "", links: [], comments: undefined, waiting: null, blocked: undefined };
@@ -42,7 +42,7 @@ export const mergedNotes = (task: Pick<Task, "details" | "links">, step: Step) =
 // The reverse, for a task that is still nothing more than its one untouched step.
 export function asLoose(task: Task): Task {
   const [step, ...others] = task.steps;
-  if (task.isTask || !step || others.length || step.title !== task.title || step.state === "done" || step.state === "locked") return task;
+  if (task.isTask || !step || others.length || step.title !== task.title || isClosed(step.state) || step.state === "locked") return task;
   return {
     ...task,
     ...stuckFields(step),

@@ -6,7 +6,7 @@ import { boardOrder } from "@/modules/tasks/domain/board";
 import { holdsTasks, isCard, isProject, parentOf } from "@/modules/tasks/domain/nesting";
 import { placesOf } from "@/modules/tasks/domain/places";
 import { isStuck, lastSteps } from "@/modules/tasks/domain/step-graph";
-import { taskStatus, type Step, type StepState, type Task } from "@/modules/tasks/domain/task";
+import { isClosed, taskStatus, type Step, type StepState, type Task } from "@/modules/tasks/domain/task";
 import { homeView } from "@/modules/tasks/task-map/step-places";
 import type { AppState } from "@/modules/state/app-state";
 import { timeAgo } from "@/shared/calendar/time-ago";
@@ -44,7 +44,7 @@ function earlier(step: Step, byId: Map<string, Step>, seen = new Set<string>()):
 
 function orderNote(step: Step, byId: Map<string, Step>) {
   if (step.state !== "ready" && !(step.state === "locked" && step.strict)) return null;
-  const open = earlier(step, byId).filter((s) => s.state !== "done");
+  const open = earlier(step, byId).filter((s) => !isClosed(s.state));
   const stuck = open.find(isStuck);
   if (step.state === "ready") return stuck ? `${stuck.title} still ${stuck.state}` : null;
   const needed = stuck ?? open[0];
@@ -69,12 +69,12 @@ function stepNode(step: Step, byId: Map<string, Step>, now: number): NodeView {
   };
 }
 
-// Neighbours along the row; a done card neither moves nor makes way.
+// Neighbours along the row; a closed card neither moves nor makes way.
 function withArrows(places: NodeView[][]) {
   const row = places.flat();
-  const open = (n: NodeView | undefined) => (n && n.state !== "done" ? n.stepId : null);
+  const open = (n: NodeView | undefined) => (n && !isClosed(n.state) ? n.stepId : null);
   row.forEach((node, i) => {
-    if (node.state === "done") return;
+    if (isClosed(node.state)) return;
     node.swapLeft = open(row[i - 1]);
     node.swapRight = open(row[i + 1]);
   });
@@ -91,7 +91,7 @@ function box(task: Task, state: AppState, today: string, now: number): TaskBox {
       }),
     ),
   );
-  const unfinished = places.findIndex((place) => place.some((n) => n.state !== "done"));
+  const unfinished = places.findIndex((place) => place.some((n) => !isClosed(n.state)));
   const days = daysUntouched(task, today);
   const count = (status: "waiting" | "blocked") =>
     places.flat().reduce((sum, n) => sum + (n.state === status ? 1 : 0) + (n.subtask?.[status] ?? 0), 0);
@@ -103,6 +103,7 @@ function box(task: Task, state: AppState, today: string, now: number): TaskBox {
     group: groupOf(task, state.extraCategories),
     starred: task.starred,
     done: task.steps.filter((s) => s.state === "done").length,
+    skipped: task.steps.filter((s) => s.state === "wontdo").length,
     total: task.steps.length,
     comments: task.comments?.length ?? 0,
     waiting: count("waiting"),
@@ -123,6 +124,7 @@ interface TaskBox {
   group: Group;
   starred: boolean;
   done: number;
+  skipped: number; // given up as won't do
   total: number;
   comments: number; // on the task itself
   waiting: number;
@@ -183,7 +185,9 @@ export function presentDashboard(state: AppState, today: string, now: number, fi
     },
     boxes: filtered.filter((b) => !alone.has(b.id)),
     counts: { waiting: waiting.length, blocked: blocked.length, untouched: untouched.length },
-    finished: state.tasks.filter((t) => finishedToday(t, today)).map((t) => ({ ...brief(t), repeats: t.repeat !== null })),
+    finished: state.tasks
+      .filter((t) => finishedToday(t, today))
+      .map((t) => ({ ...brief(t), repeats: t.repeat !== null, wontDo: t.wontDo === true })),
     due: state.tasks.filter((t) => isDue(t, today)).map(brief),
   };
 }
@@ -221,7 +225,7 @@ export function addable(state: AppState, taskId: string, search: string) {
       ...(isLoose(t) ? [whole(t, 0)] : []),
       ...(isProject(t) && nestable(t) ? [whole(t, t.steps.length)] : []),
       ...t.steps
-        .filter((s) => s.state !== "done" && !isCard(s))
+        .filter((s) => !isClosed(s.state) && !isCard(s))
         .map((s) => ({ sourceId: t.id, sourceStepId: s.id, title: s.title, category: s.category ?? t.category, from: t.title, steps: 0 })),
     ])
     .filter((c) => has(c.title) || has(c.category) || has(c.from))
