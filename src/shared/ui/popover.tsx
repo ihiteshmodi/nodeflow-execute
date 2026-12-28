@@ -9,6 +9,7 @@ export function Popover({
   buttonContent,
   align = "left",
   inFlow = false,
+  panelClass = "",
   open,
   onOpenChange,
   children,
@@ -18,6 +19,7 @@ export function Popover({
   buttonContent: ReactNode;
   align?: "left" | "right";
   inFlow?: boolean; // opens in the page instead of floating, for places that would cut it off
+  panelClass?: string; // sizes a floating panel
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -58,7 +60,7 @@ export function Popover({
         {buttonContent}
       </button>
       {open && (
-        <div className={inFlow ? "mt-1 max-h-60 overflow-y-auto rounded-xl border border-line bg-surface p-1" : `popover mt-2 ${align === "right" ? "right-0" : "left-0"}`}>{children}</div>
+        <div className={inFlow ? "mt-1 max-h-60 overflow-y-auto rounded-xl border border-line bg-surface p-1" : `popover mt-2 ${align === "right" ? "right-0" : "left-0"} ${panelClass}`}>{children}</div>
       )}
     </div>
   );

@@ -13,6 +13,7 @@ import { SkippedCount } from "@/modules/tasks/skipped-count";
 import { useApp, useAppView, useStore } from "@/shared/composition/app-provider";
 import { Popover } from "@/shared/ui/popover";
 import { OrderList, OrderToggle } from "@/shared/ui/order-list";
+import { BoardSearch } from "./board-search";
 import { pickable, presentDashboard, type TaskBoxView } from "./dashboard-presenter";
 import { QuickWins } from "./quick-wins";
 
@@ -33,6 +34,7 @@ export function DashboardView() {
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold">In progress</h1>
           <SizeButtons />
+          {!focusing && <BoardSearch />}
           <FocusButton tasks={view.order} />
           <span className="flex-1" />
           {filter !== "all" && (

@@ -192,6 +192,30 @@ export function presentDashboard(state: AppState, today: string, now: number, fi
   };
 }
 
+const stepTitles = (box: TaskBoxView): string[] =>
+  box.places.flat().flatMap((n) => [n.title, ...(n.subtask ? stepTitles(n.subtask) : [])]);
+
+// What the dashboard's search finds: the task boxes, then the quick wins that are on the board.
+export function searchBoard(state: AppState, today: string, now: number, search: string) {
+  const wanted = search.trim().toLowerCase();
+  const has = (text: string) => text.toLowerCase().includes(wanted);
+  const { boxes, quickWins } = presentDashboard(state, today, now);
+  const categoryOf = new Map(state.tasks.map((t) => [t.id, t.category]));
+
+  return {
+    tasks: boxes
+      .flatMap((box) => {
+        const named = has(box.title) || has(box.category);
+        const step = named ? undefined : stepTitles(box).find(has);
+        return named || step ? [{ id: box.id, title: box.title, category: box.category, step: step ?? null }] : [];
+      })
+      .sort((a, b) => Number(has(b.title)) - Number(has(a.title))),
+    wins: quickWins.picked
+      .map((w) => ({ id: w.taskId, title: w.title, category: categoryOf.get(w.taskId)! }))
+      .filter((w) => has(w.title) || has(w.category)),
+  };
+}
+
 // What can still be picked up, for the dashboard's "Pick up a task" list.
 export function pickable(state: AppState, search: string, group: GroupFilter = "all") {
   const wanted = search.trim().toLowerCase();
